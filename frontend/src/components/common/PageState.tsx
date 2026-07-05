@@ -1,0 +1,24 @@
+import type { ReactNode } from "react";
+
+import { UploadCloud } from "lucide-react";
+
+type PageStateProps = {
+    title: string;
+    children: ReactNode;
+};
+
+export default function PageState({ title, children }: PageStateProps) {
+    return (
+        <div className="pl-panel mx-auto max-w-3xl p-10 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[14px] bg-[rgba(34,211,238,0.12)] text-[var(--accent-2)]">
+                <UploadCloud size={22} />
+            </div>
+
+            <h2 className="mt-5 text-xl font-semibold text-[var(--text)]">{title}</h2>
+
+            <p className="mx-auto mt-3 max-w-2xl leading-7 text-[var(--secondary)]">
+                {children}
+            </p>
+        </div>
+    );
+}
