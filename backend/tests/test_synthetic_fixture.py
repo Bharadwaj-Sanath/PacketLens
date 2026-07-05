@@ -82,18 +82,43 @@ def test_audit_identifiers_are_absent_from_working_tree() -> None:
         ".".join(["20", "207", "73", "82"]),
         "mobile.events.data." + "microsoft.com",
     ]
-    tracked_files = subprocess.run(
-        ["git", "ls-files", "-z", "--cached"],
-        cwd=PROJECT_ROOT,
-        check=True,
-        capture_output=True,
-    ).stdout.split(b"\0")
+    try:
+        git_result = subprocess.run(
+            ["git", "ls-files", "-z", "--cached"],
+            cwd=PROJECT_ROOT,
+            check=False,
+            capture_output=True,
+        )
+    except FileNotFoundError:
+        git_result = None
 
-    for relative_path in tracked_files:
-        if not relative_path:
-            continue
+    if git_result is not None and git_result.returncode == 0:
+        candidate_paths = [
+            PROJECT_ROOT / relative_path.decode("utf-8")
+            for relative_path in git_result.stdout.split(b"\0")
+            if relative_path
+        ]
+    else:
+        excluded_parts = {
+            ".git",
+            ".mypy_cache",
+            ".pytest_cache",
+            ".ruff_cache",
+            ".venv",
+            "__pycache__",
+            "dist",
+            "node_modules",
+        }
+        candidate_paths = [
+            path
+            for path in PROJECT_ROOT.rglob("*")
+            if path.is_file()
+            and not excluded_parts.intersection(
+                path.relative_to(PROJECT_ROOT).parts
+            )
+        ]
 
-        path = PROJECT_ROOT / relative_path.decode("utf-8")
+    for path in candidate_paths:
         if not path.is_file():
             continue
         contents = path.read_bytes().lower()

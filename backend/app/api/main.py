@@ -117,3 +117,8 @@ def root():
         "status": "running",
         "version": "0.1.0",
     }
+
+
+@app.get("/healthz", include_in_schema=False)
+def healthcheck():
+    return {"status": "ok"}

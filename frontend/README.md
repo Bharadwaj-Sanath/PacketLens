@@ -1,34 +1,22 @@
-# PacketLens Frontend
+# PacketLens frontend
 
-
-
-PacketLens is a React 19 + Vite frontend for local PCAP analysis. It presents capture intelligence across six live routes: Overview, Devices, Connections, Timeline, Network Story, and Report.
-
-
-
-## Visual System
-
-
-
-The app uses the PacketLens dark identity defined in `src/index.css`: purple `#8b5cf6`, cyan `#22d3ee`, grouped START / INVESTIGATE / EXPLAIN navigation, the `PL` mark, and shared primitives such as `PageState`, `StatCard`, and `UploadZone`.
-
-
+React 19 and TypeScript frontend for PacketLens. It provides Overview, Devices,
+Connections, Timeline, Network Story, and Report routes, uses React Query for
+capture-specific API data, and includes a built-in synthetic sample response.
 
 ## Commands
 
-
-
 ```bash
-
-npm run lint
-
-npm run build
-
+npm ci
 npm run dev
-
+npm run lint
+npm run build
+npm run preview
 ```
 
+Local development reads `VITE_API_URL` from `.env` and defaults to
+`http://127.0.0.1:8000`. Production Render deployments receive `VITE_API_HOST`
+from `render.yaml`.
 
-
-The frontend expects the FastAPI backend during real uploads, and includes `public/test_upload_response.json` so the Overview sample action can demonstrate the populated analysis state without changing backend contracts.
-
+See the root [README](../README.md) for full setup, architecture, privacy,
+limitations, and deployment documentation.

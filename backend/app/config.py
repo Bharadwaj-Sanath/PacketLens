@@ -1,4 +1,5 @@
 import os
+from urllib.parse import urlsplit
 
 # ----------------------------------------------
 # Upload limits
@@ -87,7 +88,39 @@ _DEFAULT_CORS_ORIGINS = [
     "http://127.0.0.1:5173",
     "http://localhost:5174",
     "http://127.0.0.1:5174",
+    "http://localhost:4173",
+    "http://127.0.0.1:4173",
 ]
+
+
+def _normalize_cors_origin(raw_origin: str) -> str:
+    origin = raw_origin.strip().rstrip("/")
+
+    if origin == "*":
+        return origin
+
+    # Render service references expose hostnames without a scheme. Production
+    # hostnames are HTTPS, while local development should provide an explicit
+    # http:// origin in PACKETLENS_CORS_ORIGINS.
+    candidate = origin if "://" in origin else f"https://{origin}"
+    parsed = urlsplit(candidate)
+
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.netloc
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.path not in {"", "/"}
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError(
+            "PACKETLENS_CORS_ORIGINS entries must be HTTP(S) origins "
+            "without paths, queries, fragments, or credentials; "
+            f"got {raw_origin!r}."
+        )
+
+    return f"{parsed.scheme}://{parsed.netloc}"
 
 
 def _read_cors_origins() -> list[str]:
@@ -97,7 +130,7 @@ def _read_cors_origins() -> list[str]:
         return list(_DEFAULT_CORS_ORIGINS)
 
     origins = [
-        origin.strip()
+        _normalize_cors_origin(origin)
         for origin in raw_value.split(",")
         if origin.strip()
     ]
@@ -113,7 +146,7 @@ def _read_cors_origins() -> list[str]:
             "not alongside explicit origins."
         )
 
-    return origins
+    return list(dict.fromkeys(origins))
 
 
 CORS_ORIGINS = _read_cors_origins()

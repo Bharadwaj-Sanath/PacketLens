@@ -17,7 +17,10 @@ dist/
 .env.*
 !.env.example
 
-# Private captures (real traffic — never push)
+# Packet captures (real traffic — never push)
+*.pcap
+*.pcapng
+!sample_pcaps/test.pcap
 private_pcaps/
 
 # Generated / local-only
