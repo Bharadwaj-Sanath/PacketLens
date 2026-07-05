@@ -1,7 +1,7 @@
 import type { UploadResponse } from "../types/analysis";
 import { formatBytes, formatDuration, formatNumber } from "./format";
 
-const RISKY_PROTOCOLS = new Set([
+const REVIEW_PROTOCOLS = new Set([
     "TELNET",
     "FTP",
     "FTP-DATA",
@@ -39,13 +39,13 @@ export function buildDashboardAssessment(
         data.analysis.protocol_distribution
     ).sort((a, b) => b[1] - a[1]);
     const totalPackets = data.capture_summary.total_packets;
-    const riskyProtocols = protocols.filter(([protocol]) =>
-        RISKY_PROTOCOLS.has(protocol)
+    const reviewProtocols = protocols.filter(([protocol]) =>
+        REVIEW_PROTOCOLS.has(protocol)
     );
     const unknownPackets =
         data.analysis.protocol_distribution.Unknown ?? 0;
     const icmpPackets = data.analysis.protocol_distribution.ICMP ?? 0;
-    const insecurePackets = riskyProtocols.reduce(
+    const reviewPackets = reviewProtocols.reduce(
         (total, [, count]) => total + count,
         0
     );
@@ -58,42 +58,30 @@ export function buildDashboardAssessment(
     const riskContributions: DashboardAssessment["riskContributions"] = [];
     let riskScore = 12;
 
-    if (riskyProtocols.length > 0) {
-        const points = Math.min(30, riskyProtocols.length * 10);
+    if (reviewProtocols.length > 0) {
+        const points = Math.min(30, reviewProtocols.length * 10);
         riskScore += points;
         riskContributions.push({
-            label: "Protocols needing review",
+            label: "Labels needing review",
             severity: points >= 20 ? "High" : "Medium",
             points,
-            detail: riskyProtocols.map(([protocol]) => protocol).join(", "),
+            detail: `Port-associated labels: ${reviewProtocols
+                .map(([protocol]) => protocol)
+                .join(", ")}.`,
         });
     }
 
-    const insecurePoints = Math.min(
+    const reviewVolumePoints = Math.min(
         20,
-        Math.round((insecurePackets / Math.max(totalPackets, 1)) * 100)
+        Math.round((reviewPackets / Math.max(totalPackets, 1)) * 100)
     );
-    if (insecurePoints > 0) {
-        riskScore += insecurePoints;
+    if (reviewVolumePoints > 0) {
+        riskScore += reviewVolumePoints;
         riskContributions.push({
             label: "Review traffic volume",
-            severity: insecurePoints >= 12 ? "High" : "Medium",
-            points: insecurePoints,
-            detail: `${formatNumber(insecurePackets)} packets use protocols that deserve attention.`,
-        });
-    }
-
-    const portPoints = Math.min(
-        15,
-        Math.floor(data.capture_summary.unique_ports / 25)
-    );
-    if (portPoints > 0) {
-        riskScore += portPoints;
-        riskContributions.push({
-            label: "Broad port spread",
-            severity: portPoints >= 10 ? "Medium" : "Low",
-            points: portPoints,
-            detail: `${formatNumber(data.capture_summary.unique_ports)} observed ports; source and destination should be separated.`,
+            severity: reviewVolumePoints >= 12 ? "High" : "Medium",
+            points: reviewVolumePoints,
+            detail: `${formatNumber(reviewPackets)} packets carry labels in the configured review set.`,
         });
     }
 
@@ -132,17 +120,17 @@ export function buildDashboardAssessment(
 
     if (topProtocol) {
         findings.push({
-            title: "Dominant protocol",
+            title: "Dominant label",
             detail: `${topProtocol[0]} accounts for ${formatNumber(topProtocol[1])} packets.`,
             tone: "cyan",
         });
 
         if (topProtocol[0] === "DNS" && topProtocol[1] > totalPackets * 0.25) {
-            riskFactors.push("High DNS activity");
+            riskFactors.push("High DNS-associated packet share");
         }
 
         if (topProtocol[0] === "HTTPS" && topProtocol[1] > totalPackets * 0.7) {
-            riskFactors.push("Long-lived encrypted sessions");
+            riskFactors.push("High HTTPS-associated packet share");
         }
     }
 
@@ -159,28 +147,28 @@ export function buildDashboardAssessment(
     if (topConversation) {
         findings.push({
             title: "Largest conversation",
-            detail: `${topConversation.source_ip} to ${topConversation.destination_ip} moved ${formatBytes(
+            detail: `${topConversation.source_ip} ↔ ${topConversation.destination_ip} accounted for ${formatBytes(
                 topConversation.total_bytes
             )}.`,
             tone: "slate",
         });
 
         if (topConversation.total_bytes > 1_000_000) {
-            riskFactors.push("Large data transfer");
+            riskFactors.push("Large observed conversation");
         }
     }
 
-    if (riskyProtocols.length > 0) {
+    if (reviewProtocols.length > 0) {
         findings.push({
-            title: unknownPackets > 0 ? "Review item" : "Review protocols",
+            title: unknownPackets > 0 ? "Review item" : "Review labels",
             detail: unknownPackets > 0
                 ? `${formatNumber(unknownPackets)} packets could not be classified.`
-                : riskyProtocols.map(([protocol]) => protocol).slice(0, 3).join(", "),
+                : reviewProtocols.map(([protocol]) => protocol).slice(0, 3).join(", "),
             tone: "crimson",
         });
 
         riskFactors.push(
-            `Review protocol${riskyProtocols.length > 1 ? "s" : ""}: ${riskyProtocols
+            `Review label${reviewProtocols.length > 1 ? "s" : ""}: ${reviewProtocols
                 .map(([protocol]) => protocol)
                 .slice(0, 3)
                 .join(", ")}`
@@ -193,10 +181,6 @@ export function buildDashboardAssessment(
 
     if (icmpPackets > 0) {
         riskFactors.push("ICMP traffic observed");
-    }
-
-    if (data.capture_summary.unique_ports >= 100) {
-        riskFactors.push("Broad port variety");
     }
 
     if (riskFactors.length === 0) {

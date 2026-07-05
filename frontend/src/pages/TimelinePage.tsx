@@ -19,6 +19,10 @@ import {
     formatNumber,
     formatTimestamp,
 } from "../utils/format";
+import {
+    getTimelineEventDescription,
+    getTimelineEventTitle,
+} from "../utils/timelinePresentation";
 
 type TimelineMode = "summary" | "raw";
 
@@ -32,11 +36,47 @@ type TimelineWindow = {
 const WINDOW_SECONDS = 30;
 const RAW_PAGE_SIZE = 120;
 
+function getRequestedWindowKey(
+    requestedWindowStart: number | null
+): string | null {
+    if (
+        requestedWindowStart === null ||
+        !Number.isFinite(
+            requestedWindowStart
+        ) ||
+        requestedWindowStart < 0 ||
+        requestedWindowStart %
+            WINDOW_SECONDS !==
+            0
+    ) {
+        return null;
+    }
+
+    const bucket = Math.floor(
+        requestedWindowStart /
+            WINDOW_SECONDS
+    );
+
+    return `${bucket}-${requestedWindowStart}-${
+        requestedWindowStart +
+        WINDOW_SECONDS
+    }`;
+}
+
 export default function TimelinePage() {
+    const location = useLocation();
+
+    return (
+        <TimelinePageContent
+            key={location.search}
+        />
+    );
+}
+
+function TimelinePageContent() {
     const { analysis, timeline } = useCaptureData();
 
     const [searchParams] = useSearchParams();
-    const location = useLocation();
 
     const requestedSource =
         searchParams.get("source") ?? "";
@@ -66,14 +106,23 @@ export default function TimelinePage() {
 
     const [mode, setMode] =
         useState<TimelineMode>(
-            searchParams.get("mode") ===
-                "raw"
-                ? "raw"
-                : "summary"
+            requestedWindowStart !== null &&
+                Number.isFinite(
+                    requestedWindowStart
+                )
+                ? "summary"
+                : searchParams.get("mode") ===
+                    "raw"
+                  ? "raw"
+                  : "summary"
         );
 
     const [expandedGroup, setExpandedGroup] =
-        useState<string | null>(null);
+        useState<string | null>(() =>
+            getRequestedWindowKey(
+                requestedWindowStart
+            )
+        );
 
     const [
         visibleRawEvents,
@@ -107,40 +156,6 @@ export default function TimelinePage() {
         [events]
     );
 
-    /*
-     * Synchronize Timeline when View packets or another
-     * shortcut changes the query string while this page
-     * is already open.
-     */
-    useEffect(() => {
-        const params = new URLSearchParams(
-            location.search
-        );
-
-        setQuery(
-            params.get("device") ??
-                params.get("source") ??
-                ""
-        );
-
-        setProtocol(
-            params.get("protocol") ??
-                "all"
-        );
-
-        setMode(
-            params.get("mode") === "raw"
-                ? "raw"
-                : "summary"
-        );
-
-        setExpandedGroup(null);
-        setSelectedRawWindow(null);
-        setVisibleRawEvents(
-            RAW_PAGE_SIZE
-        );
-    }, [location.search]);
-
     const firstTimestamp = useMemo(
         () =>
             [...events].sort(
@@ -158,8 +173,8 @@ export default function TimelinePage() {
 
         return events.filter((event) => {
             const searchable = `
-                ${event.event}
-                ${event.description}
+                ${getTimelineEventTitle(event)}
+                ${getTimelineEventDescription(event)}
                 ${event.source_ip}
                 ${event.destination_ip}
                 ${event.protocol}
@@ -216,39 +231,27 @@ export default function TimelinePage() {
     );
 
     useEffect(() => {
-        if (
-            requestedWindowStart === null ||
-            !Number.isFinite(
+        const requestedKey =
+            getRequestedWindowKey(
                 requestedWindowStart
-            ) ||
-            groups.length === 0
+            );
+
+        if (
+            !requestedKey ||
+            !groups.some(
+                (group) =>
+                    group.key === requestedKey
+            )
         ) {
             return;
         }
-
-        const requestedGroup =
-            groups.find(
-                (group) =>
-                    group.startOffset ===
-                    requestedWindowStart
-            );
-
-        if (!requestedGroup) {
-            return;
-        }
-
-        setMode("summary");
-
-        setExpandedGroup(
-            requestedGroup.key
-        );
 
         const frame =
             window.requestAnimationFrame(
                 () => {
                     document
                         .querySelector<HTMLElement>(
-                            `[data-timeline-window="${requestedGroup.key}"]`
+                            `[data-timeline-window="${requestedKey}"]`
                         )
                         ?.scrollIntoView({
                             behavior: "smooth",
@@ -1014,7 +1017,7 @@ function TimelineEventRow({
 
             <div className="timeline-event__content">
                 <div className="timeline-event__heading">
-                    <p>{event.event}</p>
+                    <p>{getTimelineEventTitle(event)}</p>
 
                     {!raw && (
                         <span
@@ -1026,7 +1029,7 @@ function TimelineEventRow({
                 </div>
 
                 <p className="timeline-event__description">
-                    {event.description}
+                    {getTimelineEventDescription(event)}
                 </p>
 
                 <p className="timeline-event__route">

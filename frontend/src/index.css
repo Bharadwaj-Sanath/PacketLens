@@ -3188,7 +3188,7 @@ select option {
     font-weight: 580;
 }
 
-.connection-status--healthy {
+.connection-status--routine {
     background:
         rgba(10, 123, 74, 0.34);
 
@@ -3202,7 +3202,7 @@ select option {
     color: #fbbf54;
 }
 
-.connection-status--noisy {
+.connection-status--high-volume {
     background:
         rgba(124, 58, 237, 0.27);
 

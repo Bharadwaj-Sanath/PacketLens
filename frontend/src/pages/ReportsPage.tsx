@@ -16,7 +16,7 @@ import type {
 } from "../types/analysis";
 import {
     explainConversation,
-    getConversationHealth,
+    getConversationStatus,
 } from "../utils/captureInsights";
 import {
     buildDashboardAssessment,
@@ -48,7 +48,7 @@ export default function ReportsPage() {
 
     const generatedAt = useMemo(
         () => new Date(),
-        [analysis?.filename]
+        []
     );
 
     if (!analysis) {
@@ -170,8 +170,8 @@ export default function ReportsPage() {
                 (conversation) => ({
                     ...conversation,
 
-                    health:
-                        getConversationHealth(
+                    status:
+                        getConversationStatus(
                             conversation
                         ),
 
@@ -334,7 +334,7 @@ export default function ReportsPage() {
                         {formatNumber(
                             protocols.length
                         )}{" "}
-                        observed protocols.
+                        port-associated or transport labels.
                     </p>
 
                     <p>
@@ -519,7 +519,7 @@ function buildReportFindings({
     if (dominantProtocol) {
         findings.push({
             title:
-                "Dominant protocol",
+                "Dominant label",
 
             detail: `${
                 dominantProtocol[0]
@@ -532,7 +532,7 @@ function buildReportFindings({
     if (mostActiveDevice) {
         findings.push({
             title:
-                "Most active device",
+                "Most active endpoint",
 
             detail: `${
                 mostActiveDevice.ip_address
@@ -552,9 +552,9 @@ function buildReportFindings({
 
             detail: `${
                 largestConversation.source_ip
-            } → ${
+            } ↔ ${
                 largestConversation.destination_ip
-            } moved ${formatBytes(
+            } accounted for ${formatBytes(
                 largestConversation.total_bytes
             )}.`,
         });
@@ -588,17 +588,10 @@ function buildDisplayedRiskContributions(
         contributions.find(
             (item) =>
                 item.label ===
-                    "Protocols needing review" &&
+                    "Labels needing review" &&
                 item.detail
                     .toLowerCase()
                     .includes("unknown")
-        );
-
-    const broadPortSpread =
-        contributions.find(
-            (item) =>
-                item.label ===
-                "Broad port spread"
         );
 
     const icmpObserved =
@@ -624,12 +617,6 @@ function buildDisplayedRiskContributions(
         });
     }
 
-    if (broadPortSpread) {
-        selected.push(
-            broadPortSpread
-        );
-    }
-
     if (icmpObserved) {
         selected.push(
             icmpObserved
@@ -646,7 +633,7 @@ function buildDisplayedRiskContributions(
                         (item.label ===
                             "Unknown protocol traffic" &&
                             contribution.label ===
-                                "Protocols needing review")
+                                "Labels needing review")
                 );
 
             if (!duplicate) {

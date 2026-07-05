@@ -1,28 +1,49 @@
 from backend.app.models.conversation import Conversation
 from backend.app.models.packet_info import PacketInfo
 
+
+def _sortable_endpoint(endpoint: tuple[str, int | None]) -> tuple[str, int]:
+    return (
+        endpoint[0],
+        endpoint[1] if endpoint[1] is not None else -1,
+    )
+
+
+def _conversation_sort_key(conversation: Conversation) -> tuple:
+    return (
+        conversation.start_time,
+        conversation.source_ip,
+        conversation.source_port if conversation.source_port is not None else -1,
+        conversation.destination_ip,
+        (
+            conversation.destination_port
+            if conversation.destination_port is not None
+            else -1
+        ),
+        conversation.protocol,
+    )
+
+
 def build_conversations(
     packets: list[PacketInfo],
 ) -> list[Conversation]:
-
     conversations: dict = {}
 
     for packet in packets:
-
         endpoint1 = (packet.source_ip, packet.source_port)
         endpoint2 = (packet.destination_ip, packet.destination_port)
 
-        # Sort key converts None → -1 so tuples are always comparable.
-        def _sortable(endpoint):
-            return (endpoint[0], endpoint[1] if endpoint[1] is not None else -1)
-
         key = (
-            tuple(sorted([endpoint1, endpoint2], key=_sortable)),
+            tuple(
+                sorted(
+                    [endpoint1, endpoint2],
+                    key=_sortable_endpoint,
+                )
+            ),
             packet.protocol,
         )
 
         if key not in conversations:
-
             conversations[key] = Conversation(
                 source_ip=packet.source_ip,
                 destination_ip=packet.destination_ip,
@@ -35,9 +56,7 @@ def build_conversations(
                 end_time=packet.timestamp,
                 duration=0.0,
             )
-
         else:
-
             conversation = conversations[key]
 
             conversation.packet_count += 1
@@ -54,4 +73,7 @@ def build_conversations(
                 6,
             )
 
-    return list(conversations.values())
+    return sorted(
+        conversations.values(),
+        key=_conversation_sort_key,
+    )

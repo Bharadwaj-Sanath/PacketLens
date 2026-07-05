@@ -75,3 +75,40 @@ def test_generic_story_omits_only_missing_ports() -> None:
         "3 packets, 240 bytes."
     )
     assert all(":None" not in event.description for event in story)
+
+
+def test_named_protocol_story_avoids_unproven_session_claims() -> None:
+    conversations = [
+        Conversation(
+            source_ip="192.0.2.10",
+            destination_ip="192.0.2.53",
+            source_port=53000,
+            destination_port=53,
+            protocol="DNS",
+            packet_count=2,
+            total_bytes=150,
+            start_time=10.0,
+            end_time=10.5,
+            duration=0.5,
+        ),
+        Conversation(
+            source_ip="198.51.100.20",
+            destination_ip="203.0.113.30",
+            source_port=50000,
+            destination_port=443,
+            protocol="HTTPS",
+            packet_count=4,
+            total_bytes=320,
+            start_time=11.0,
+            end_time=12.0,
+            duration=1.0,
+        ),
+    ]
+
+    story = generate_network_story(conversations)
+
+    assert story[0].title == "DNS-Associated Traffic"
+    assert "queried" not in story[0].description.lower()
+    assert story[1].title == "HTTPS-Associated Traffic"
+    assert "established" not in story[1].description.lower()
+    assert "encrypted" not in story[1].description.lower()

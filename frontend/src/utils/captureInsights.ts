@@ -5,6 +5,10 @@ import type {
     UploadResponse,
 } from "../types/analysis";
 import { formatBytes, formatDuration, formatNumber } from "./format";
+import {
+    getTimelineEventDescription,
+    getTimelineEventTitle,
+} from "./timelinePresentation";
 
 const ATTENTION_PROTOCOLS = new Set([
     "TELNET",
@@ -16,6 +20,21 @@ const ATTENTION_PROTOCOLS = new Set([
     "Unknown",
 ]);
 
+export type ConversationStatus =
+    | "Routine"
+    | "Review"
+    | "High volume";
+
+function formatProtocolAssociation(protocol: string): string {
+    const normalized = protocol || "Unknown";
+
+    if (["TCP", "UDP", "IP", "ICMP"].includes(normalized)) {
+        return normalized;
+    }
+
+    return `${normalized}-associated`;
+}
+
 export function explainConversation(conversation: Conversation): string {
     const source = formatEndpoint(
         conversation.source_ip,
@@ -26,49 +45,39 @@ export function explainConversation(conversation: Conversation): string {
         conversation.destination_port
     );
 
-    return `${source} communicated with ${destination} over ${conversation.protocol}, exchanging ${formatNumber(
+    return `${formatProtocolAssociation(
+        conversation.protocol
+    )} traffic was observed between ${source} and ${destination}, totaling ${formatNumber(
         conversation.packet_count
-    )} packets and ${formatBytes(conversation.total_bytes)} over ${formatDuration(
-        conversation.duration
-    )}.`;
+    )} packets and ${formatBytes(
+        conversation.total_bytes
+    )} across ${formatDuration(conversation.duration)}.`;
 }
 
-export function getConversationHealth(
+export function getConversationStatus(
     conversation: Conversation
-): "Healthy" | "Review" | "Noisy" {
+): ConversationStatus {
     if (ATTENTION_PROTOCOLS.has(conversation.protocol)) {
         return "Review";
     }
 
     if (conversation.packet_count >= 1000) {
-        return "Noisy";
+        return "High volume";
     }
 
-    return "Healthy";
+    return "Routine";
 }
 
-export function getConversationDirection(
-    conversation: Conversation,
-    devices: Device[]
+export function getFirstObservedDirection(
+    conversation: Conversation
 ): string {
-    const source = devices.find(
-        (device) => device.ip_address === conversation.source_ip
-    );
-    const destination = devices.find(
-        (device) => device.ip_address === conversation.destination_ip
-    );
-
-    if (!source || !destination) {
-        return "Observed";
-    }
-
-    const sourceTraffic = source.packets_sent + source.packets_received;
-    const destinationTraffic =
-        destination.packets_sent + destination.packets_received;
-
-    return sourceTraffic >= destinationTraffic
-        ? "Primary to secondary"
-        : "Secondary response";
+    return `${formatEndpoint(
+        conversation.source_ip,
+        conversation.source_port
+    )} → ${formatEndpoint(
+        conversation.destination_ip,
+        conversation.destination_port
+    )}`;
 }
 
 export function formatEndpoint(ip: string, port: number | null): string {
@@ -161,12 +170,12 @@ export function buildNetworkNarrative({
             conversations.length
         )} reconstructed conversations across ${formatNumber(
             protocols.length
-        )} protocols.`,
+        )} port-associated or transport labels.`,
     ];
 
     if (topProtocol) {
         paragraphs.push(
-            `${topProtocol[0]} was the dominant protocol with ${formatNumber(
+            `${topProtocol[0]} was the dominant label with ${formatNumber(
                 topProtocol[1]
             )} packets, which shaped most of the observed traffic.`
         );
@@ -174,40 +183,46 @@ export function buildNetworkNarrative({
 
     if (topDevice) {
         paragraphs.push(
-            `${topDevice.ip_address} was the most active device, sending and receiving ${formatNumber(
+            `${topDevice.ip_address} was the most active observed endpoint, sending and receiving ${formatNumber(
                 topDevice.packets_sent + topDevice.packets_received
             )} packets and ${formatBytes(
                 topDevice.bytes_sent + topDevice.bytes_received
-            )} of traffic.`
+            )} of endpoint activity.`
         );
     }
 
     if (largestConversation) {
         paragraphs.push(
-            `The largest conversation was ${formatEndpoint(
+            `The largest observed conversation was between ${formatEndpoint(
                 largestConversation.source_ip,
                 largestConversation.source_port
-            )} to ${formatEndpoint(
+            )} and ${formatEndpoint(
                 largestConversation.destination_ip,
                 largestConversation.destination_port
-            )}, moving ${formatBytes(
+            )}, totaling ${formatBytes(
                 largestConversation.total_bytes
-            )} over ${largestConversation.protocol}.`
+            )} of ${formatProtocolAssociation(
+                largestConversation.protocol
+            )} traffic.`
         );
     }
 
     if (firstEvent) {
         paragraphs.push(
-            `The timeline begins with ${firstEvent.event}: ${firstEvent.description}. Later events continue chronologically so the capture can be reviewed as a sequence rather than a packet dump.`
+            `The timeline begins with ${getTimelineEventTitle(
+                firstEvent
+            )}: ${getTimelineEventDescription(
+                firstEvent
+            )}. Later events continue chronologically so the capture can be reviewed as a sequence rather than a packet dump.`
         );
     }
 
     paragraphs.push(
         notableProtocols.length > 0
-            ? `Protocols worth review were observed: ${notableProtocols.join(
+            ? `Configured review labels were observed: ${notableProtocols.join(
                   ", "
-              )}.`
-            : "No high-attention plaintext or administrative protocols were prominent in the parsed protocol distribution."
+              )}. Port association alone does not prove the named application protocol or malicious activity.`
+            : "No configured review labels were prominent in the port-associated and transport distribution."
     );
 
     return paragraphs;

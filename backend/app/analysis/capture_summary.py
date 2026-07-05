@@ -9,6 +9,7 @@ def generate_capture_summary(
     if not packets:
         return CaptureSummary(
             total_packets=0,
+            total_bytes=0,
             capture_duration=0,
             packets_per_second=0,
             unique_devices=0,
@@ -43,6 +44,7 @@ def generate_capture_summary(
 
     return CaptureSummary(
         total_packets=len(packets),
+        total_bytes=sum(sizes),
         capture_duration=round(duration, 3),
         packets_per_second=round(
             len(packets) / duration, 2

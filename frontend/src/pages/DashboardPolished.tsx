@@ -12,7 +12,7 @@ import type {
     UploadResponse,
 } from "../types/analysis";
 import {
-    getConversationHealth,
+    getConversationStatus,
     groupTimelineEvents,
 } from "../utils/captureInsights";
 import { buildDashboardAssessment } from "../utils/dashboardInsights";
@@ -276,13 +276,17 @@ export default function DashboardPolished() {
 
     const dominantProtocol = protocols[0];
 
-    const totalBytes = deviceList.reduce(
-        (total, device) =>
-            total +
-            device.bytes_sent +
-            device.bytes_received,
-        0
-    );
+    const totalBytes =
+        data.capture_summary.total_bytes;
+
+    const endpointActivityBytes =
+        deviceList.reduce(
+            (total, device) =>
+                total +
+                device.bytes_sent +
+                device.bytes_received,
+            0
+        );
 
     const largestConversation = [
         ...conversationList,
@@ -305,7 +309,7 @@ export default function DashboardPolished() {
     const mainDeviceTraffic = mainDevice
         ? ((mainDevice.bytes_sent +
               mainDevice.bytes_received) /
-              Math.max(totalBytes, 1)) *
+              Math.max(endpointActivityBytes, 1)) *
           100
         : 0;
 
@@ -316,16 +320,16 @@ export default function DashboardPolished() {
 
     /*
      * Only connections that actually receive
-     * the Noisy badge are counted here.
+     * the High volume badge are counted here.
      *
      * Review connections remain a separate state.
      */
-    const noisyConnections =
+    const highVolumeConnections =
         conversationList.filter(
             (conversation) =>
-                getConversationHealth(
+                getConversationStatus(
                     conversation
-                ) === "Noisy"
+                ) === "High volume"
         ).length;
 
     const timelineGroups =
@@ -551,20 +555,22 @@ export default function DashboardPolished() {
                     <div className="overview-findings">
                         {mainDevice && (
                             <FindingRow
-                                title="Main device dominates traffic"
+                                title="Most active endpoint"
                                 detail={`${mainDevice.ip_address} · ${Math.round(
                                     mainDeviceTraffic
-                                )}% of total traffic`}
+                                )}% of endpoint activity`}
                                 tone="cyan"
                             />
                         )}
 
                         {largestConversation && (
                             <FindingRow
-                                title="Largest connection"
+                                title="Largest conversation"
                                 detail={`${formatBytes(
                                     largestConversation.total_bytes
-                                )} to ${
+                                )} between ${
+                                    largestConversation.source_ip
+                                } and ${
                                     largestConversation.destination_ip
                                 }`}
                                 tone="purple"
@@ -639,7 +645,7 @@ export default function DashboardPolished() {
                             mainDevice
                                 ? `Most active · ${Math.round(
                                       mainDeviceTraffic
-                                  )}% of traffic`
+                                  )}% of endpoint activity`
                                 : "Open discovered devices →"
                         }
                         to={
@@ -655,16 +661,16 @@ export default function DashboardPolished() {
                     <InvestigationCard
                         label="CONNECTIONS"
                         headline={`${formatNumber(
-                            noisyConnections
-                        )} marked noisy`}
+                            highVolumeConnections
+                        )} marked high volume`}
                         detail={
-                            noisyConnections > 0
+                            highVolumeConnections > 0
                                 ? "Open highlighted connection →"
-                                : "No noisy connections found"
+                                : "No high-volume connections found"
                         }
                         to={
-                            noisyConnections > 0
-                                ? "/connections?status=Noisy"
+                            highVolumeConnections > 0
+                                ? "/connections?status=High%20volume"
                                 : "/connections"
                         }
                     />
@@ -828,11 +834,11 @@ function SummaryPanel({
 
             <p className="overview-summary__description">
                 {mainDevice ??
-                    "The primary device"}{" "}
-                generated most of the capture.
+                    "The leading endpoint"}{" "}
+                was the most active observed endpoint.
 
                 {largestConversation &&
-                    " One flow was unusually large."}
+                    " The largest observed conversation is available for review."}
 
                 {unknownPackets > 0 &&
                     ` ${formatNumber(
@@ -849,21 +855,23 @@ function SummaryPanel({
                     to="/devices"
                     className="overview-summary__button"
                 >
-                    Review main device
+                    Review top endpoint
                 </Link>
 
                 <Link
                     to="/connections"
                     className="overview-summary__button"
                 >
-                    Inspect largest flow
+                    Inspect largest conversation
                 </Link>
 
                 <Link
                     to="/timeline"
                     className="overview-summary__button overview-summary__button--danger"
                 >
-                    Open unknown traffic
+                    {unknownPackets > 0
+                        ? "Open unknown traffic"
+                        : "Open packet timeline"}
                 </Link>
             </div>
         </motion.section>
@@ -1088,11 +1096,11 @@ function buildSummaryHeadline(
         normalized === "HTTPS" ||
         normalized === "TLS"
     ) {
-        return "Most traffic was normal encrypted web activity from one internal device.";
+        return "Most observed packets were associated with HTTPS ports.";
     }
 
     if (dominantProtocol) {
-        return `Most traffic was concentrated in ${dominantProtocol} activity from one primary device.`;
+        return `Most observed packets carried the ${dominantProtocol} label.`;
     }
 
     return "The capture was organized into a readable investigation summary.";
@@ -1103,7 +1111,7 @@ function formatRiskLabel(
     detail: string
 ) {
     if (
-        label === "Protocols needing review" &&
+        label === "Labels needing review" &&
         detail.includes("Unknown")
     ) {
         return "Unknown protocol traffic";

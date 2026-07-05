@@ -7,6 +7,7 @@ export interface Analysis {
 
 export interface CaptureSummary {
     total_packets: number;
+    total_bytes: number;
     capture_duration: number;
     packets_per_second: number;
     unique_devices: number;
@@ -61,8 +62,6 @@ export interface TimelineEvent {
     source_ip: string;
     destination_ip: string;
     protocol: string;
-    event: string;
-    description: string;
 }
 
 export interface ProcessingMetadata {

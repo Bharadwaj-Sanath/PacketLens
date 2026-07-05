@@ -37,6 +37,11 @@ def identify_protocol(
     destination_port: int | None,
     transport_protocol: str,
 ) -> str:
+    """Infer an application label from common ports.
+
+    This is a port-based classification only; it does not inspect payloads or
+    prove that the named application protocol is actually in use.
+    """
 
     if destination_port in COMMON_PORTS:
         return COMMON_PORTS[destination_port]

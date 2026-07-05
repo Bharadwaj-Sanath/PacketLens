@@ -1,8 +1,22 @@
 from collections import Counter
+from collections.abc import Hashable
+
 from backend.app.models.packet_info import PacketInfo
 
-def analyze_packets(packets: list[PacketInfo]) -> dict:
 
+def _rank_counts(counter: Counter[Hashable], limit: int | None = None) -> dict:
+    ranked = sorted(
+        counter.items(),
+        key=lambda item: (-item[1], str(item[0])),
+    )
+
+    if limit is not None:
+        ranked = ranked[:limit]
+
+    return dict(ranked)
+
+
+def analyze_packets(packets: list[PacketInfo]) -> dict:
     protocol_counter = Counter()
     source_counter = Counter()
     destination_counter = Counter()
@@ -14,7 +28,7 @@ def analyze_packets(packets: list[PacketInfo]) -> dict:
 
     return {
         "total_packets": len(packets),
-        "protocol_distribution": dict(protocol_counter),
-        "top_source_ips": dict(source_counter.most_common(10)),
-        "top_destination_ips": dict(destination_counter.most_common(10)),
+        "protocol_distribution": _rank_counts(protocol_counter),
+        "top_source_ips": _rank_counts(source_counter, limit=10),
+        "top_destination_ips": _rank_counts(destination_counter, limit=10),
     }

@@ -7,12 +7,13 @@ import {
 
 import PageState from "../components/common/PageState";
 import { useCaptureData } from "../hooks/useCaptureData";
-import type { Conversation, Device } from "../types/analysis";
+import type { Conversation } from "../types/analysis";
 import {
     explainConversation,
     formatEndpoint,
-    getConversationDirection,
-    getConversationHealth,
+    getConversationStatus,
+    getFirstObservedDirection,
+    type ConversationStatus,
 } from "../utils/captureInsights";
 import {
     formatBytes,
@@ -22,19 +23,13 @@ import {
 
 type SortKey = "bytes" | "packets" | "duration" | "protocol";
 
-type HealthFilter =
-    | "all"
-    | "Healthy"
-    | "Review"
-    | "Noisy"
-    | "Unknown";
-
-type ConversationStatus = Exclude<HealthFilter, "all">;
+type DisplayStatus = ConversationStatus | "Unknown";
+type StatusFilter = "all" | DisplayStatus;
 
 const INITIAL_ROWS = 9;
 
 export default function ConversationsPage() {
-    const { analysis, conversations, devices } = useCaptureData();
+    const { analysis, conversations } = useCaptureData();
     const [searchParams] = useSearchParams();
 
     const [query, setQuery] = useState(
@@ -43,9 +38,9 @@ export default function ConversationsPage() {
 
     const [protocol, setProtocol] = useState("all");
 
-    const [health, setHealth] =
-        useState<HealthFilter>(() =>
-            parseHealthFilter(
+    const [statusFilter, setStatusFilter] =
+        useState<StatusFilter>(() =>
+            parseStatusFilter(
                 searchParams.get("status")
             )
         );
@@ -64,11 +59,6 @@ export default function ConversationsPage() {
     const conversationList = useMemo(
         () => conversations.data ?? [],
         [conversations.data]
-    );
-
-    const deviceList = useMemo(
-        () => devices.data ?? [],
-        [devices.data]
     );
 
     const protocols = useMemo(
@@ -111,8 +101,8 @@ export default function ConversationsPage() {
                     conversation.protocol === protocol;
 
                 const matchesStatus =
-                    health === "all" ||
-                    status === health;
+                    statusFilter === "all" ||
+                    status === statusFilter;
 
                 return (
                     matchesSearch &&
@@ -125,7 +115,7 @@ export default function ConversationsPage() {
             );
     }, [
         conversationList,
-        health,
+        statusFilter,
         protocol,
         query,
         sortKey,
@@ -186,7 +176,7 @@ export default function ConversationsPage() {
                     {formatNumber(
                         conversationList.length
                     )}{" "}
-                    reconstructed communication sessions.
+                    reconstructed bidirectional conversations.
                     Expand only the rows you need.
                 </p>
             </header>
@@ -203,9 +193,9 @@ export default function ConversationsPage() {
                     resetRows();
                 }}
                 protocols={protocols}
-                health={health}
-                setHealth={(value) => {
-                    setHealth(value);
+                statusFilter={statusFilter}
+                setStatusFilter={(value) => {
+                    setStatusFilter(value);
                     resetRows();
                 }}
                 sortKey={sortKey}
@@ -242,9 +232,6 @@ export default function ConversationsPage() {
                                         key={key}
                                         conversation={
                                             conversation
-                                        }
-                                        devices={
-                                            deviceList
                                         }
                                         expanded={expandedRows.has(
                                             key
@@ -307,8 +294,8 @@ function ConnectionsToolbar({
     protocol,
     setProtocol,
     protocols,
-    health,
-    setHealth,
+    statusFilter,
+    setStatusFilter,
     sortKey,
     setSortKey,
 }: {
@@ -320,8 +307,8 @@ function ConnectionsToolbar({
 
     protocols: string[];
 
-    health: HealthFilter;
-    setHealth(value: HealthFilter): void;
+    statusFilter: StatusFilter;
+    setStatusFilter(value: StatusFilter): void;
 
     sortKey: SortKey;
     setSortKey(value: SortKey): void;
@@ -371,11 +358,11 @@ function ConnectionsToolbar({
             </select>
 
             <select
-                value={health}
+                value={statusFilter}
                 onChange={(event) =>
-                    setHealth(
+                    setStatusFilter(
                         event.target
-                            .value as HealthFilter
+                            .value as StatusFilter
                     )
                 }
                 className="connections-toolbar__control"
@@ -385,16 +372,16 @@ function ConnectionsToolbar({
                     All status
                 </option>
 
-                <option value="Healthy">
-                    Healthy
+                <option value="Routine">
+                    Routine
                 </option>
 
                 <option value="Review">
                     Review
                 </option>
 
-                <option value="Noisy">
-                    Noisy
+                <option value="High volume">
+                    High volume
                 </option>
 
                 <option value="Unknown">
@@ -435,22 +422,19 @@ function ConnectionsToolbar({
 
 function ConnectionRow({
     conversation,
-    devices,
     expanded,
     onToggle,
 }: {
     conversation: Conversation;
-    devices: Device[];
     expanded: boolean;
     onToggle(): void;
 }) {
     const status =
         getTransparentStatus(conversation);
 
-    const direction =
-        getConversationDirection(
-            conversation,
-            devices
+    const firstObservedDirection =
+        getFirstObservedDirection(
+            conversation
         );
 
     return (
@@ -549,8 +533,8 @@ function ConnectionRow({
                     <div className="connection-row__details-footer">
                         <div className="connection-row__facts">
                             <Detail
-                                label="Direction"
-                                value={direction}
+                                label="First observed"
+                                value={firstObservedDirection}
                             />
 
                             <Detail
@@ -590,11 +574,13 @@ function ConnectionRow({
 function StatusBadge({
     status,
 }: {
-    status: ConversationStatus;
+    status: DisplayStatus;
 }) {
     return (
         <span
-            className={`connection-status connection-status--${status.toLowerCase()}`}
+            className={`connection-status connection-status--${status
+                .toLowerCase()
+                .replace(/\s+/g, "-")}`}
         >
             {status}
         </span>
@@ -618,23 +604,18 @@ function Detail({
 
 function buildConnectionExplanation(
     conversation: Conversation,
-    status: ConversationStatus
+    status: DisplayStatus
 ) {
-    const normalizedProtocol =
-        conversation.protocol.toUpperCase();
-
-    if (
-        status === "Noisy" &&
-        (normalizedProtocol === "HTTPS" ||
-            normalizedProtocol === "TLS")
-    ) {
-        return "Encrypted web traffic with sustained transfer volume. Marked noisy because it carries a large packet and byte total in the capture.";
+    if (status === "High volume") {
+        return `${explainConversation(
+            conversation
+        )} Marked high volume because the conversation contains at least 1,000 packets. This is a volume label, not a security verdict.`;
     }
 
     if (status === "Review") {
         return `${explainConversation(
             conversation
-        )} This protocol is marked for review by the transparent heuristic rules.`;
+        )} The port-associated label is in the configured review set. That does not prove the named application protocol or malicious activity.`;
     }
 
     return explainConversation(conversation);
@@ -642,12 +623,12 @@ function buildConnectionExplanation(
 
 function getTransparentStatus(
     conversation: Conversation
-): ConversationStatus {
+): DisplayStatus {
     if (!conversation.protocol) {
         return "Unknown";
     }
 
-    return getConversationHealth(conversation);
+    return getConversationStatus(conversation);
 }
 
 function getConversationKey(
@@ -685,13 +666,13 @@ function compareConversations(
     );
 }
 
-function parseHealthFilter(
+function parseStatusFilter(
     value: string | null
-): HealthFilter {
+): StatusFilter {
     if (
-        value === "Healthy" ||
+        value === "Routine" ||
         value === "Review" ||
-        value === "Noisy" ||
+        value === "High volume" ||
         value === "Unknown"
     ) {
         return value;

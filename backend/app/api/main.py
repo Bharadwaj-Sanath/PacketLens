@@ -1,6 +1,7 @@
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.responses import JSONResponse
 
 from backend.app.api.upload import router as upload_router
@@ -16,6 +17,11 @@ from backend.app.config import (
 app = FastAPI(
     title="PacketLens API",
     version="0.1.0",
+)
+
+app.add_middleware(
+    GZipMiddleware,
+    minimum_size=1024,
 )
 
 # ----------------------------------------------

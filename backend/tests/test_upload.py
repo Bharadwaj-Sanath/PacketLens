@@ -13,6 +13,7 @@ from scapy.utils import PcapNgWriter, rdpcap, wrpcap
 from backend.app.api import main as main_module
 from backend.app.api import upload as upload_module
 from backend.app.api.main import app
+from backend.app.models.timeline_event import TimelineEvent
 from backend.app.storage.capture_store import CAPTURE_STORE
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -508,3 +509,31 @@ def test_busy_analysis_returns_service_unavailable(
         "Capture analysis capacity is currently full. "
         "Try again shortly."
     )
+
+
+def test_large_timeline_response_is_gzip_compressed(
+    client: TestClient,
+) -> None:
+    capture_id = CAPTURE_STORE.create(
+        {
+            "timeline": [
+                TimelineEvent(
+                    timestamp=1_700_000_000 + index / 1000,
+                    source_ip="192.0.2.10",
+                    destination_ip="198.51.100.20",
+                    protocol="HTTPS",
+                )
+                for index in range(500)
+            ]
+        }
+    )
+
+    response = client.get(
+        f"/captures/{capture_id}/timeline",
+        headers={"Accept-Encoding": "gzip"},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-encoding"] == "gzip"
+    assert "Accept-Encoding" in response.headers["vary"]
+    assert len(response.json()) == 500

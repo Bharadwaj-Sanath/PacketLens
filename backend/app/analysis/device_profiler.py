@@ -71,7 +71,8 @@ def build_device_profiles(
     return sorted(
         profiles,
         key=lambda profile: (
-            profile.packets_sent + profile.packets_received
+            -(profile.packets_sent + profile.packets_received),
+            -(profile.bytes_sent + profile.bytes_received),
+            profile.ip_address,
         ),
-        reverse=True,
     )

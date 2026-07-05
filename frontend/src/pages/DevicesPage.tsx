@@ -699,7 +699,7 @@ function DeviceProfile({
                     />
 
                     <ProfileLine
-                        label="Traffic share"
+                        label="Endpoint activity share"
                         value={`${share}%`}
                     />
 

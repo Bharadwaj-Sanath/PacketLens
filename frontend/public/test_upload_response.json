@@ -31,6 +31,7 @@
     "packets_per_second": 3.27,
     "smallest_packet": 54,
     "total_packets": 8,
+    "total_bytes": 579,
     "unique_devices": 6,
     "unique_ports": 4
   },
@@ -137,7 +138,7 @@
       "bytes_received": 70,
       "bytes_sent": 70,
       "first_seen": 946684802.2,
-      "ip_address": "198.51.100.50",
+      "ip_address": "192.0.2.1",
       "last_seen": 946684802.45,
       "packets_received": 1,
       "packets_sent": 1,
@@ -150,7 +151,7 @@
       "bytes_received": 70,
       "bytes_sent": 70,
       "first_seen": 946684802.2,
-      "ip_address": "192.0.2.1",
+      "ip_address": "198.51.100.50",
       "last_seen": 946684802.45,
       "packets_received": 1,
       "packets_sent": 1,
@@ -163,14 +164,14 @@
   "filename": "test.pcap",
   "story": [
     {
-      "description": "192.0.2.10 queried DNS server 192.0.2.53.",
+      "description": "192.0.2.10 and 192.0.2.53 exchanged traffic associated with DNS. 2 packets, 149 bytes.",
       "order": 1,
-      "title": "DNS Resolution"
+      "title": "DNS-Associated Traffic"
     },
     {
-      "description": "198.51.100.25 established an HTTPS session with 203.0.113.80. 4 packets exchanged (290 bytes).",
+      "description": "198.51.100.25 and 203.0.113.80 exchanged traffic associated with HTTPS. 4 packets, 290 bytes.",
       "order": 2,
-      "title": "Secure Connection"
+      "title": "HTTPS-Associated Traffic"
     },
     {
       "description": "ICMP packets exchanged between 198.51.100.50 and 192.0.2.1.",
@@ -180,65 +181,49 @@
   ],
   "timeline": [
     {
-      "description": "192.0.2.10 contacted DNS server 192.0.2.53",
       "destination_ip": "192.0.2.53",
-      "event": "DNS Query",
       "protocol": "DNS",
       "source_ip": "192.0.2.10",
       "timestamp": 946684800.0
     },
     {
-      "description": "192.0.2.53 contacted DNS server 192.0.2.10",
       "destination_ip": "192.0.2.10",
-      "event": "DNS Query",
       "protocol": "DNS",
       "source_ip": "192.0.2.53",
       "timestamp": 946684800.25
     },
     {
-      "description": "Encrypted communication between 198.51.100.25 and 203.0.113.80",
       "destination_ip": "203.0.113.80",
-      "event": "HTTPS Session",
       "protocol": "HTTPS",
       "source_ip": "198.51.100.25",
       "timestamp": 946684801.0
     },
     {
-      "description": "Encrypted communication between 203.0.113.80 and 198.51.100.25",
       "destination_ip": "198.51.100.25",
-      "event": "HTTPS Session",
       "protocol": "HTTPS",
       "source_ip": "203.0.113.80",
       "timestamp": 946684801.15
     },
     {
-      "description": "Encrypted communication between 198.51.100.25 and 203.0.113.80",
       "destination_ip": "203.0.113.80",
-      "event": "HTTPS Session",
       "protocol": "HTTPS",
       "source_ip": "198.51.100.25",
       "timestamp": 946684801.4
     },
     {
-      "description": "Encrypted communication between 203.0.113.80 and 198.51.100.25",
       "destination_ip": "198.51.100.25",
-      "event": "HTTPS Session",
       "protocol": "HTTPS",
       "source_ip": "203.0.113.80",
       "timestamp": 946684801.75
     },
     {
-      "description": "ICMP traffic between 198.51.100.50 and 192.0.2.1",
       "destination_ip": "192.0.2.1",
-      "event": "ICMP",
       "protocol": "ICMP",
       "source_ip": "198.51.100.50",
       "timestamp": 946684802.2
     },
     {
-      "description": "ICMP traffic between 192.0.2.1 and 198.51.100.50",
       "destination_ip": "198.51.100.50",
-      "event": "ICMP",
       "protocol": "ICMP",
       "source_ip": "192.0.2.1",
       "timestamp": 946684802.45

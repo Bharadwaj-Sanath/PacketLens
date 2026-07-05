@@ -17,7 +17,7 @@ import type {
     Device,
 } from "../types/analysis";
 import {
-    getConversationHealth,
+    getConversationStatus,
     groupTimelineEvents,
 } from "../utils/captureInsights";
 import {
@@ -83,18 +83,18 @@ export default function StoryPage() {
             conversationList
         );
 
-    const noisyConversations =
+    const highVolumeConversations =
         conversationList.filter(
             (conversation) =>
-                getConversationHealth(
+                getConversationStatus(
                     conversation
-                ) === "Noisy"
+                ) === "High volume"
         );
 
     const reviewConversations =
         conversationList.filter(
             (conversation) =>
-                getConversationHealth(
+                getConversationStatus(
                     conversation
                 ) === "Review"
         );
@@ -167,7 +167,7 @@ export default function StoryPage() {
 
     const attentionText =
         buildAttentionText(
-            noisyConversations.length,
+            highVolumeConversations.length,
             reviewConversations.length
         );
 
@@ -222,15 +222,15 @@ export default function StoryPage() {
                             {formatNumber(
                                 protocols.length
                             )}{" "}
-                            observed protocols.
+                            port-associated or transport labels.
                         </p>
 
                         {topProtocol && (
                             <p>
-                                {topProtocol[0]} dominated
-                                the traffic, which describes
-                                the traffic shape—not intent
-                                or compromise.
+                                {topProtocol[0]} was the dominant
+                                label, which describes the
+                                traffic shape—not intent or
+                                compromise.
                             </p>
                         )}
                     </StorySection>
@@ -240,7 +240,7 @@ export default function StoryPage() {
                             {topDevice && (
                                 <Observation tone="cyan">
                                     {topDevice.ip_address} was
-                                    the most active device
+                                    the most active observed endpoint
                                     with{" "}
                                     {formatNumber(
                                         topDevicePackets
@@ -249,22 +249,26 @@ export default function StoryPage() {
                                     {formatBytes(
                                         topDeviceBytes
                                     )}{" "}
-                                    of traffic.
+                                    of endpoint activity.
                                 </Observation>
                             )}
 
                             {largestConversation && (
                                 <Observation tone="purple">
-                                    The largest conversation
-                                    moved{" "}
+                                    The largest observed conversation
+                                    accounted for{" "}
                                     {formatBytes(
                                         largestConversation
                                             .total_bytes
                                     )}{" "}
-                                    over{" "}
+                                    of{" "}
                                     {largestConversation.protocol ||
-                                        "an unknown protocol"}{" "}
-                                    to{" "}
+                                        "unknown"}
+                                    -associated traffic between{" "}
+                                    {
+                                        largestConversation.source_ip
+                                    }{" "}
+                                    and{" "}
                                     {
                                         largestConversation.destination_ip
                                     }
@@ -280,15 +284,13 @@ export default function StoryPage() {
 
                     <StorySection title="Traffic pattern">
                         <p>
-                            Traffic was concentrated around{" "}
+                            Traffic was concentrated around the{" "}
                             {topProtocol?.[0] ??
-                                "the dominant protocol"}
-                            . High encrypted traffic can be
-                            normal for browsing, updates,
-                            and cloud services, so
-                            PacketLens treats it as context
-                            unless paired with stronger
-                            indicators.
+                                "dominant"}{" "}
+                            label. Application labels are inferred
+                            from common ports, so they describe
+                            association rather than proving payload
+                            contents, encryption, or intent.
                         </p>
 
                         <div className="story-protocols">
@@ -322,7 +324,7 @@ export default function StoryPage() {
 
                     <StorySection title="Conclusion">
                         <p>
-                            Start with the dominant device,
+                            Start with the most active endpoint,
                             the largest conversation, and
                             any unknown traffic. Use
                             Devices, Connections, and
@@ -341,7 +343,7 @@ export default function StoryPage() {
                         <EvidenceShortcut
                             icon={Monitor}
                             tone="cyan"
-                            label="Main device"
+                            label="Top endpoint"
                             value={
                                 topDevice?.ip_address ??
                                 "Unknown"
@@ -580,11 +582,11 @@ function findProtocolCount(
 }
 
 function buildAttentionText(
-    noisyCount: number,
+    highVolumeCount: number,
     reviewCount: number
 ) {
     if (
-        noisyCount === 0 &&
+        highVolumeCount === 0 &&
         reviewCount === 0
     ) {
         return "No high-attention conversations were flagged by the current transparent heuristics.";
@@ -592,15 +594,15 @@ function buildAttentionText(
 
     const parts: string[] = [];
 
-    if (noisyCount > 0) {
+    if (highVolumeCount > 0) {
         parts.push(
             `${formatNumber(
-                noisyCount
+                highVolumeCount
             )} ${
-                noisyCount === 1
-                    ? "connection is"
-                    : "connections are"
-            } marked noisy`
+                highVolumeCount === 1
+                    ? "conversation is"
+                    : "conversations are"
+            } marked high volume`
         );
     }
 
