@@ -1,3 +1,5 @@
+import axios from "axios";
+
 import api from "./api";
 import type {
     Conversation,
@@ -21,26 +23,45 @@ export async function uploadPCAP(file: File): Promise<UploadResponse> {
     return response.data;
 }
 
-export async function getDevices(): Promise<Device[]> {
-    const response = await api.get<Device[]>("/devices");
+export function isCaptureUnavailableError(error: unknown): boolean {
+    return (
+        axios.isAxiosError(error) &&
+        error.response?.status === 404
+    );
+}
+
+export async function getDevices(captureId: string): Promise<Device[]> {
+    const response = await api.get<Device[]>(
+        `/captures/${encodeURIComponent(captureId)}/devices`
+    );
 
     return response.data;
 }
 
-export async function getConversations(): Promise<Conversation[]> {
-    const response = await api.get<Conversation[]>("/conversations");
+export async function getConversations(
+    captureId: string
+): Promise<Conversation[]> {
+    const response = await api.get<Conversation[]>(
+        `/captures/${encodeURIComponent(captureId)}/conversations`
+    );
 
     return response.data;
 }
 
-export async function getStory(): Promise<StoryEvent[]> {
-    const response = await api.get<StoryEvent[]>("/story");
+export async function getStory(captureId: string): Promise<StoryEvent[]> {
+    const response = await api.get<StoryEvent[]>(
+        `/captures/${encodeURIComponent(captureId)}/story`
+    );
 
     return response.data;
 }
 
-export async function getTimeline(): Promise<TimelineEvent[]> {
-    const response = await api.get<TimelineEvent[]>("/timeline");
+export async function getTimeline(
+    captureId: string
+): Promise<TimelineEvent[]> {
+    const response = await api.get<TimelineEvent[]>(
+        `/captures/${encodeURIComponent(captureId)}/timeline`
+    );
 
     return response.data;
 }

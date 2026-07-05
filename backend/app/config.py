@@ -34,6 +34,51 @@ MAX_UPLOAD_SIZE_MB = _read_positive_int(
 )
 MAX_UPLOAD_SIZE_BYTES = MAX_UPLOAD_SIZE_MB * 1024 * 1024
 
+# Multipart requests contain a small amount of form metadata in addition to
+# the uploaded file. The request-level limit rejects obviously oversized
+# requests before FastAPI parses the multipart body; the streamed file limit
+# remains the authoritative per-file limit.
+UPLOAD_REQUEST_OVERHEAD_BYTES = 256 * 1024
+MAX_UPLOAD_REQUEST_SIZE_BYTES = (
+    MAX_UPLOAD_SIZE_BYTES + UPLOAD_REQUEST_OVERHEAD_BYTES
+)
+
+# ----------------------------------------------
+# Capture processing limits
+# ----------------------------------------------
+DEFAULT_MAX_CAPTURE_FRAMES = 25_000
+MAX_CAPTURE_FRAMES = _read_positive_int(
+    "PACKETLENS_MAX_CAPTURE_FRAMES",
+    DEFAULT_MAX_CAPTURE_FRAMES,
+)
+
+DEFAULT_MAX_PARSE_SECONDS = 15
+MAX_PARSE_SECONDS = _read_positive_int(
+    "PACKETLENS_MAX_PARSE_SECONDS",
+    DEFAULT_MAX_PARSE_SECONDS,
+)
+
+DEFAULT_MAX_CONCURRENT_ANALYSES = 1
+MAX_CONCURRENT_ANALYSES = _read_positive_int(
+    "PACKETLENS_MAX_CONCURRENT_ANALYSES",
+    DEFAULT_MAX_CONCURRENT_ANALYSES,
+)
+
+# ----------------------------------------------
+# Temporary capture result storage
+# ----------------------------------------------
+DEFAULT_CAPTURE_TTL_SECONDS = 30 * 60
+CAPTURE_TTL_SECONDS = _read_positive_int(
+    "PACKETLENS_CAPTURE_TTL_SECONDS",
+    DEFAULT_CAPTURE_TTL_SECONDS,
+)
+
+DEFAULT_MAX_STORED_CAPTURES = 5
+MAX_STORED_CAPTURES = _read_positive_int(
+    "PACKETLENS_MAX_STORED_CAPTURES",
+    DEFAULT_MAX_STORED_CAPTURES,
+)
+
 # ----------------------------------------------
 # CORS
 # ----------------------------------------------

@@ -1,16 +1,24 @@
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import re
 import tempfile
+from threading import Event
 
 import pytest
 from fastapi.testclient import TestClient
-from scapy.utils import PcapNgWriter, rdpcap
+from scapy.layers.inet import IP, UDP
+from scapy.layers.l2 import Ether
+from scapy.utils import PcapNgWriter, rdpcap, wrpcap
 
+from backend.app.api import main as main_module
 from backend.app.api import upload as upload_module
 from backend.app.api.main import app
+from backend.app.storage.capture_store import CAPTURE_STORE
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SAMPLE_PCAP = PROJECT_ROOT / "sample_pcaps" / "test.pcap"
 EXPECTED_RESPONSE_KEYS = {
+    "capture_id",
     "filename",
     "analysis",
     "capture_summary",
@@ -18,18 +26,15 @@ EXPECTED_RESPONSE_KEYS = {
     "conversations",
     "story",
     "timeline",
+    "processing",
 }
 
 
 @pytest.fixture(autouse=True)
-def reset_current_capture():
-    for key in upload_module.CURRENT_CAPTURE:
-        upload_module.CURRENT_CAPTURE[key] = None
-
+def reset_capture_store():
+    CAPTURE_STORE.clear()
     yield
-
-    for key in upload_module.CURRENT_CAPTURE:
-        upload_module.CURRENT_CAPTURE[key] = None
+    CAPTURE_STORE.clear()
 
 
 @pytest.fixture
@@ -54,8 +59,18 @@ def test_upload_valid_pcap_preserves_response_structure(
     assert response.status_code == 200
     payload = response.json()
     assert set(payload) == EXPECTED_RESPONSE_KEYS
+    assert re.fullmatch(r"[A-Za-z0-9_-]{32}", payload["capture_id"])
     assert payload["filename"] == "sample.pcap"
     assert payload["analysis"]["total_packets"] > 0
+    assert payload["processing"] == {
+        "is_partial": False,
+        "limit_reason": None,
+        "frames_processed": 8,
+        "supported_ipv4_packets": 8,
+        "unsupported_frames": 0,
+        "max_frames": 25_000,
+        "max_seconds": 15,
+    }
 
 
 def test_upload_accepts_pcapng(
@@ -185,10 +200,10 @@ def test_internal_parser_failure_returns_controlled_error(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def fail_parser(_file_path: str):
+    def fail_parser(*_args, **_kwargs):
         raise RuntimeError("private parser detail")
 
-    monkeypatch.setattr(upload_module, "parse_pcap", fail_parser)
+    monkeypatch.setattr(upload_module, "parse_capture", fail_parser)
 
     response = client.post(
         "/upload",
@@ -248,3 +263,248 @@ def test_upload_sanitizes_display_filename(
 
     assert response.status_code == 200
     assert response.json()["filename"] == "unsafe_script_.pcap"
+
+
+def test_upload_reports_partial_analysis(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(upload_module, "MAX_CAPTURE_FRAMES", 1)
+
+    response = client.post(
+        "/upload",
+        files={
+            "file": (
+                "sample.pcap",
+                SAMPLE_PCAP.read_bytes(),
+                "application/vnd.tcpdump.pcap",
+            )
+        },
+    )
+
+    assert response.status_code == 200
+    processing = response.json()["processing"]
+    assert processing["is_partial"] is True
+    assert processing["limit_reason"] == "frame_limit"
+    assert processing["frames_processed"] == 1
+    assert processing["supported_ipv4_packets"] == 1
+
+
+def test_captures_are_isolated_by_capture_id(
+    client: TestClient,
+    tmp_path: Path,
+) -> None:
+    first_response = client.post(
+        "/upload",
+        files={
+            "file": (
+                "first.pcap",
+                SAMPLE_PCAP.read_bytes(),
+                "application/vnd.tcpdump.pcap",
+            )
+        },
+    )
+
+    second_path = tmp_path / "second.pcap"
+    wrpcap(
+        str(second_path),
+        [
+            Ether()
+            / IP(src="198.18.0.1", dst="198.18.0.2")
+            / UDP(sport=44444, dport=9999)
+        ],
+    )
+    second_response = client.post(
+        "/upload",
+        files={
+            "file": (
+                "second.pcap",
+                second_path.read_bytes(),
+                "application/vnd.tcpdump.pcap",
+            )
+        },
+    )
+
+    assert first_response.status_code == 200
+    assert second_response.status_code == 200
+
+    first_id = first_response.json()["capture_id"]
+    second_id = second_response.json()["capture_id"]
+    assert first_id != second_id
+
+    first_devices = client.get(
+        f"/captures/{first_id}/devices"
+    )
+    second_devices = client.get(
+        f"/captures/{second_id}/devices"
+    )
+
+    assert first_devices.status_code == 200
+    assert second_devices.status_code == 200
+
+    first_ips = {
+        device["ip_address"]
+        for device in first_devices.json()
+    }
+    second_ips = {
+        device["ip_address"]
+        for device in second_devices.json()
+    }
+
+    assert "192.0.2.10" in first_ips
+    assert "198.18.0.1" not in first_ips
+    assert second_ips == {"198.18.0.1", "198.18.0.2"}
+
+
+def test_unknown_capture_id_returns_not_found(
+    client: TestClient,
+) -> None:
+    response = client.get(
+        "/captures/unknown-capture/devices"
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == (
+        "Capture not found or expired."
+    )
+
+
+def test_legacy_shared_capture_endpoint_is_removed(
+    client: TestClient,
+) -> None:
+    response = client.get("/devices")
+    assert response.status_code == 404
+
+
+def test_request_content_length_is_rejected_before_multipart_parsing(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        main_module,
+        "MAX_UPLOAD_REQUEST_SIZE_BYTES",
+        100,
+    )
+
+    response = client.post(
+        "/upload",
+        content=b"not multipart",
+        headers={
+            "Content-Type": "application/octet-stream",
+            "Content-Length": "101",
+        },
+    )
+
+    assert response.status_code == 413
+    assert response.json()["detail"] == (
+        "Capture exceeds the 50 MB upload limit."
+    )
+
+
+def test_capture_header_must_match_extension(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail_if_parser_runs(*_args, **_kwargs):
+        raise AssertionError("Parser should not run for a mismatched header.")
+
+    monkeypatch.setattr(
+        upload_module,
+        "parse_capture",
+        fail_if_parser_runs,
+    )
+
+    response = client.post(
+        "/upload",
+        files={
+            "file": (
+                "mismatched.pcapng",
+                SAMPLE_PCAP.read_bytes(),
+                "application/octet-stream",
+            )
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == (
+        "Capture file is corrupted or unreadable."
+    )
+
+
+def test_capture_header_rejects_truncated_file(
+    client: TestClient,
+) -> None:
+    response = client.post(
+        "/upload",
+        files={
+            "file": (
+                "truncated.pcap",
+                b"\xd4\xc3\xb2",
+                "application/octet-stream",
+            )
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == (
+        "Capture file is corrupted or unreadable."
+    )
+
+
+def test_busy_analysis_returns_service_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    processing_started = Event()
+    release_processing = Event()
+    original_process_capture = upload_module._process_capture
+
+    def blocked_process_capture(temp_path: Path):
+        processing_started.set()
+
+        if not release_processing.wait(timeout=5):
+            raise RuntimeError("Timed out waiting to release test analysis.")
+
+        return original_process_capture(temp_path)
+
+    monkeypatch.setattr(
+        upload_module,
+        "_process_capture",
+        blocked_process_capture,
+    )
+
+    first_client = TestClient(app, raise_server_exceptions=False)
+    second_client = TestClient(app, raise_server_exceptions=False)
+    upload_files = {
+        "file": (
+            "sample.pcap",
+            SAMPLE_PCAP.read_bytes(),
+            "application/vnd.tcpdump.pcap",
+        )
+    }
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        first_request = executor.submit(
+            first_client.post,
+            "/upload",
+            files=upload_files,
+        )
+
+        assert processing_started.wait(timeout=2)
+
+        try:
+            second_response = second_client.post(
+                "/upload",
+                files=upload_files,
+            )
+        finally:
+            release_processing.set()
+
+        first_response = first_request.result(timeout=5)
+
+    assert first_response.status_code == 200
+    assert second_response.status_code == 503
+    assert second_response.headers["retry-after"] == "1"
+    assert second_response.json()["detail"] == (
+        "Capture analysis capacity is currently full. "
+        "Try again shortly."
+    )

@@ -1,4 +1,5 @@
 {
+  "capture_id": null,
   "analysis": {
     "protocol_distribution": {
       "DNS": 2,
@@ -242,5 +243,14 @@
       "source_ip": "192.0.2.1",
       "timestamp": 946684802.45
     }
-  ]
+  ],
+  "processing": {
+    "is_partial": false,
+    "limit_reason": null,
+    "frames_processed": 8,
+    "supported_ipv4_packets": 8,
+    "unsupported_frames": 0,
+    "max_frames": 25000,
+    "max_seconds": 15
+  }
 }

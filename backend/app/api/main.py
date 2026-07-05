@@ -1,9 +1,14 @@
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import JSONResponse
 
 from backend.app.api.upload import router as upload_router
-from backend.app.config import CORS_ORIGINS
+from backend.app.config import (
+    CORS_ORIGINS,
+    MAX_UPLOAD_REQUEST_SIZE_BYTES,
+    MAX_UPLOAD_SIZE_MB,
+)
 
 # ----------------------------------------------
 # Application
@@ -24,6 +29,51 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+# ----------------------------------------------
+# Early upload admission control
+# ----------------------------------------------
+class UploadRequestSizeMiddleware(BaseHTTPMiddleware):
+    """Reject clearly oversized upload requests before multipart parsing.
+
+    Requests without Content-Length are still protected by the streamed
+    per-file byte limit in the upload endpoint.
+    """
+
+    async def dispatch(self, request: Request, call_next) -> Response:
+        if request.method == "POST" and request.url.path == "/upload":
+            raw_length = request.headers.get("content-length")
+
+            if raw_length is not None:
+                try:
+                    content_length = int(raw_length)
+                except ValueError:
+                    return JSONResponse(
+                        status_code=400,
+                        content={"detail": "Invalid Content-Length header."},
+                    )
+
+                if content_length < 0:
+                    return JSONResponse(
+                        status_code=400,
+                        content={"detail": "Invalid Content-Length header."},
+                    )
+
+                if content_length > MAX_UPLOAD_REQUEST_SIZE_BYTES:
+                    return JSONResponse(
+                        status_code=413,
+                        content={
+                            "detail": (
+                                f"Capture exceeds the {MAX_UPLOAD_SIZE_MB} MB "
+                                "upload limit."
+                            )
+                        },
+                    )
+
+        return await call_next(request)
+
+
+app.add_middleware(UploadRequestSizeMiddleware)
 
 # ----------------------------------------------
 # API response headers

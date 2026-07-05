@@ -65,7 +65,19 @@ export interface TimelineEvent {
     description: string;
 }
 
+export interface ProcessingMetadata {
+    is_partial: boolean;
+    limit_reason: "frame_limit" | "time_limit" | null;
+    frames_processed: number;
+    supported_ipv4_packets: number;
+    unsupported_frames: number;
+    max_frames: number;
+    max_seconds: number;
+}
+
 export interface UploadResponse {
+    capture_id: string | null;
+
     filename: string;
 
     analysis: Analysis;
@@ -79,4 +91,6 @@ export interface UploadResponse {
     story: StoryEvent[];
 
     timeline: TimelineEvent[];
+
+    processing: ProcessingMetadata;
 }

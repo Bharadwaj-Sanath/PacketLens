@@ -4,6 +4,7 @@ import {
     createContext,
     useContext,
     useCallback,
+    useRef,
     useState,
     type ReactNode,
 } from "react";
@@ -12,12 +13,16 @@ import type { UploadResponse } from "../types/analysis";
 
 type AnalysisContextType = {
     data: UploadResponse | null;
+    notice: string | null;
     setData: (data: UploadResponse | null) => void;
+    clearUnavailableCapture: (captureId: string) => void;
 };
 
 const AnalysisContext = createContext<AnalysisContextType | null>(null);
 
 const STORAGE_KEY = "packetlens.analysis";
+const CAPTURE_UNAVAILABLE_NOTICE =
+    "The previous capture expired or the backend restarted. Upload the PCAP again.";
 
 function removeStoredAnalysis(): void {
     if (typeof window === "undefined") {
@@ -32,6 +37,35 @@ function removeStoredAnalysis(): void {
     }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null;
+}
+
+function isStoredAnalysis(value: unknown): value is UploadResponse {
+    if (!isRecord(value)) {
+        return false;
+    }
+
+    if (!Object.prototype.hasOwnProperty.call(value, "capture_id")) {
+        return false;
+    }
+
+    const captureId = value.capture_id;
+
+    return (
+        (captureId === null ||
+            (typeof captureId === "string" && captureId.length > 0)) &&
+        typeof value.filename === "string" &&
+        isRecord(value.analysis) &&
+        isRecord(value.capture_summary) &&
+        Array.isArray(value.devices) &&
+        Array.isArray(value.conversations) &&
+        Array.isArray(value.story) &&
+        Array.isArray(value.timeline) &&
+        isRecord(value.processing)
+    );
+}
+
 function getStoredAnalysis(): UploadResponse | null {
     if (typeof window === "undefined") {
         return null;
@@ -39,7 +73,19 @@ function getStoredAnalysis(): UploadResponse | null {
 
     try {
         const stored = window.sessionStorage.getItem(STORAGE_KEY);
-        return stored ? (JSON.parse(stored) as UploadResponse) : null;
+
+        if (!stored) {
+            return null;
+        }
+
+        const parsed: unknown = JSON.parse(stored);
+
+        if (!isStoredAnalysis(parsed)) {
+            removeStoredAnalysis();
+            return null;
+        }
+
+        return parsed;
     } catch {
         removeStoredAnalysis();
         return null;
@@ -50,9 +96,13 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
     const [data, setDataState] = useState<UploadResponse | null>(
         getStoredAnalysis
     );
+    const [notice, setNotice] = useState<string | null>(null);
+    const dataRef = useRef(data);
 
     const setData = useCallback((nextData: UploadResponse | null) => {
+        dataRef.current = nextData;
         setDataState(nextData);
+        setNotice(null);
 
         if (typeof window === "undefined") {
             return;
@@ -76,11 +126,24 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
         removeStoredAnalysis();
     }, []);
 
+    const clearUnavailableCapture = useCallback((captureId: string) => {
+        if (dataRef.current?.capture_id !== captureId) {
+            return;
+        }
+
+        dataRef.current = null;
+        setDataState(null);
+        setNotice(CAPTURE_UNAVAILABLE_NOTICE);
+        removeStoredAnalysis();
+    }, []);
+
     return (
         <AnalysisContext.Provider
             value={{
                 data,
+                notice,
                 setData,
+                clearUnavailableCapture,
             }}
         >
             {children}

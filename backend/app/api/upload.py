@@ -1,9 +1,11 @@
-import re
 import logging
+import re
 from pathlib import Path
 import tempfile
+from threading import BoundedSemaphore
 
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
+from starlette.concurrency import run_in_threadpool
 
 from backend.app.analysis.analyzer import analyze_packets
 from backend.app.analysis.capture_summary import generate_capture_summary
@@ -11,12 +13,19 @@ from backend.app.analysis.conversation_engine import build_conversations
 from backend.app.analysis.device_profiler import build_device_profiles
 from backend.app.analysis.network_story import generate_network_story
 from backend.app.analysis.timeline_engine import build_timeline
-from backend.app.config import MAX_UPLOAD_SIZE_BYTES, MAX_UPLOAD_SIZE_MB
+from backend.app.config import (
+    MAX_CAPTURE_FRAMES,
+    MAX_CONCURRENT_ANALYSES,
+    MAX_PARSE_SECONDS,
+    MAX_UPLOAD_SIZE_BYTES,
+    MAX_UPLOAD_SIZE_MB,
+)
 from backend.app.parser.pcap_parser import (
     CaptureReadError,
     EmptyCaptureError,
-    parse_pcap,
+    parse_capture,
 )
+from backend.app.storage.capture_store import CAPTURE_STORE
 
 logger = logging.getLogger("packetlens.upload")
 
@@ -24,65 +33,52 @@ router = APIRouter()
 
 ALLOWED_CAPTURE_EXTENSIONS = {".pcap", ".pcapng"}
 UPLOAD_CHUNK_SIZE = 1024 * 1024
-
-# Maximum length for the sanitized filename in the response.
 MAX_FILENAME_LENGTH = 200
+
+_ANALYSIS_SLOTS = BoundedSemaphore(MAX_CONCURRENT_ANALYSES)
+
+PCAP_MAGIC_BYTES = {
+    b"\xa1\xb2\xc3\xd4",
+    b"\xd4\xc3\xb2\xa1",
+    b"\xa1\xb2\x3c\x4d",
+    b"\x4d\x3c\xb2\xa1",
+}
+PCAPNG_MAGIC_BYTES = {b"\x0a\x0d\x0d\x0a"}
+CAPTURE_MAGIC_BY_EXTENSION = {
+    ".pcap": PCAP_MAGIC_BYTES,
+    ".pcapng": PCAPNG_MAGIC_BYTES,
+}
 
 
 class UploadSizeExceededError(Exception):
     """Raised when an uploaded capture exceeds the configured limit."""
 
 
-# ──────────────────────────────────────────────
-# In-memory capture storage (single-worker only)
-# ──────────────────────────────────────────────
-# NOTE: This is intentionally process-local. In a multi-worker deployment
-# (e.g. `uvicorn --workers 4`), each worker keeps its own copy. A shared
-# backend store (Redis, SQLite) would replace this for production scaling.
-
-CURRENT_CAPTURE: dict = {
-    "packets": None,
-    "analysis": None,
-    "summary": None,
-    "devices": None,
-    "conversations": None,
-    "story": None,
-    "timeline": None,
-}
+class CaptureHeaderError(Exception):
+    """Raised when uploaded bytes do not match the declared capture type."""
 
 
-# ──────────────────────────────────────────────
-# Helpers
-# ──────────────────────────────────────────────
+class AnalysisCapacityError(Exception):
+    """Raised when all configured analysis slots are active."""
+
 
 _UNSAFE_FILENAME_RE = re.compile(r"[^\w.\-() ]", re.UNICODE)
 
 
 def _sanitize_filename(raw: str | None) -> str:
-    """Return a safe display name for the uploaded file.
-
-    Strips path separators, collapses whitespace, removes non-printable
-    characters, and truncates to *MAX_FILENAME_LENGTH* characters.
-    """
+    """Return a safe display name for the uploaded file."""
     if not raw:
         return "unnamed.pcap"
 
-    # Take only the final path component (handles Windows and Unix separators).
     name = raw.replace("\\", "/").rsplit("/", 1)[-1].strip()
 
     if not name:
         return "unnamed.pcap"
 
-    # Remove characters that are not word chars, dots, hyphens, parens, or spaces.
     name = _UNSAFE_FILENAME_RE.sub("_", name)
-
-    # Collapse runs of underscores/spaces.
     name = re.sub(r"[_ ]{2,}", "_", name).strip("_ ")
 
-    if not name:
-        return "unnamed.pcap"
-
-    return name[:MAX_FILENAME_LENGTH]
+    return name[:MAX_FILENAME_LENGTH] or "unnamed.pcap"
 
 
 def _validated_extension(filename: str | None) -> str:
@@ -97,11 +93,23 @@ def _validated_extension(filename: str | None) -> str:
     return extension
 
 
+def _validate_capture_header(extension: str, header: bytes) -> None:
+    expected_magic = CAPTURE_MAGIC_BY_EXTENSION[extension]
+
+    if header not in expected_magic:
+        raise CaptureHeaderError(
+            "Capture file is corrupted or unreadable."
+        )
+
+
 async def _write_upload_with_limit(
     file: UploadFile,
     temp_file,
+    extension: str,
 ) -> None:
     total_bytes = 0
+    header = bytearray()
+    header_validated = False
 
     while chunk := await file.read(UPLOAD_CHUNK_SIZE):
         total_bytes += len(chunk)
@@ -109,78 +117,99 @@ async def _write_upload_with_limit(
         if total_bytes > MAX_UPLOAD_SIZE_BYTES:
             raise UploadSizeExceededError
 
+        if not header_validated:
+            bytes_needed = 4 - len(header)
+            header.extend(chunk[:bytes_needed])
+
+            if len(header) == 4:
+                _validate_capture_header(extension, bytes(header))
+                header_validated = True
+
         temp_file.write(chunk)
 
+    if total_bytes == 0:
+        raise EmptyCaptureError("Capture file is empty.")
 
-# ──────────────────────────────────────────────
-# Endpoints
-# ──────────────────────────────────────────────
+    if not header_validated:
+        raise CaptureHeaderError(
+            "Capture file is corrupted or unreadable."
+        )
+
+
+def _process_capture(temp_path: Path) -> dict:
+    parse_result = parse_capture(
+        str(temp_path),
+        max_frames=MAX_CAPTURE_FRAMES,
+        max_seconds=MAX_PARSE_SECONDS,
+    )
+    packets = parse_result.packets
+    analysis = analyze_packets(packets)
+    summary = generate_capture_summary(packets)
+    conversations = build_conversations(packets)
+    devices = build_device_profiles(packets)
+    story = generate_network_story(conversations)
+    timeline = build_timeline(packets)
+
+    processing = {
+        "is_partial": parse_result.is_partial,
+        "limit_reason": parse_result.limit_reason,
+        "frames_processed": parse_result.frames_processed,
+        "supported_ipv4_packets": len(packets),
+        "unsupported_frames": parse_result.frames_processed - len(packets),
+        "max_frames": MAX_CAPTURE_FRAMES,
+        "max_seconds": MAX_PARSE_SECONDS,
+    }
+
+    return {
+        "analysis": analysis,
+        "summary": summary,
+        "devices": devices,
+        "conversations": conversations,
+        "story": story,
+        "timeline": timeline,
+        "processing": processing,
+    }
+
 
 @router.post("/upload")
 async def upload_pcap(file: UploadFile = File(...)):
     temp_path: Path | None = None
+    safe_name = _sanitize_filename(file.filename)
+    analysis_slot_acquired = False
 
     try:
         extension = _validated_extension(file.filename)
-        safe_name = _sanitize_filename(file.filename)
+
+        if not _ANALYSIS_SLOTS.acquire(blocking=False):
+            raise AnalysisCapacityError
+
+        analysis_slot_acquired = True
+
         with tempfile.NamedTemporaryFile(
             delete=False,
             suffix=extension,
         ) as temp_file:
             temp_path = Path(temp_file.name)
-            await _write_upload_with_limit(file, temp_file)
+            await _write_upload_with_limit(file, temp_file, extension)
 
-        try:
-            packets = parse_pcap(str(temp_path))
-        except EmptyCaptureError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=str(exc),
-            ) from exc
-        except CaptureReadError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=str(exc),
-            ) from exc
-        except Exception as exc:
-            logger.exception("Parser error for %s", safe_name)
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=(
-                    "Capture processing failed due to an internal "
-                    "parser error."
-                ),
-            ) from exc
-
-        analysis = analyze_packets(packets)
-        summary = generate_capture_summary(packets)
-        conversations = build_conversations(packets)
-        devices = build_device_profiles(packets)
-        story = generate_network_story(conversations)
-        timeline = build_timeline(packets)
-
-        CURRENT_CAPTURE["packets"] = packets
-        CURRENT_CAPTURE["analysis"] = analysis
-        CURRENT_CAPTURE["summary"] = summary
-        CURRENT_CAPTURE["devices"] = devices
-        CURRENT_CAPTURE["conversations"] = conversations
-        CURRENT_CAPTURE["story"] = story
-        CURRENT_CAPTURE["timeline"] = timeline
+        result = await run_in_threadpool(_process_capture, temp_path)
+        capture_id = CAPTURE_STORE.create(result)
 
         return {
+            "capture_id": capture_id,
             "filename": safe_name,
-            "analysis": analysis,
-            "capture_summary": summary,
-            "devices": [d.model_dump() for d in devices[:10]],
+            "analysis": result["analysis"],
+            "capture_summary": result["summary"],
+            "devices": [d.model_dump() for d in result["devices"][:10]],
             "conversations": [
-                c.model_dump() for c in conversations[:10]
+                c.model_dump() for c in result["conversations"][:10]
             ],
-            "story": [s.model_dump() for s in story[:5]],
+            "story": [s.model_dump() for s in result["story"][:5]],
             "timeline": [
-                event.model_dump() for event in timeline[:12]
+                event.model_dump() for event in result["timeline"][:12]
             ],
+            "processing": result["processing"],
         }
-
     except UploadSizeExceededError as exc:
         raise HTTPException(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE,
@@ -189,8 +218,45 @@ async def upload_pcap(file: UploadFile = File(...)):
                 "upload limit."
             ),
         ) from exc
-
+    except CaptureHeaderError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+    except EmptyCaptureError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+    except CaptureReadError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+    except AnalysisCapacityError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Capture analysis capacity is currently full. "
+                "Try again shortly."
+            ),
+            headers={"Retry-After": "1"},
+        ) from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Capture processing failed for %s", safe_name)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=(
+                "Capture processing failed due to an internal "
+                "parser error."
+            ),
+        ) from exc
     finally:
+        if analysis_slot_acquired:
+            _ANALYSIS_SLOTS.release()
+
         try:
             await file.close()
         finally:
@@ -198,36 +264,40 @@ async def upload_pcap(file: UploadFile = File(...)):
                 temp_path.unlink(missing_ok=True)
 
 
-@router.get("/devices")
-def get_devices():
-    if CURRENT_CAPTURE["devices"] is None:
-        return []
+def _get_capture_or_404(capture_id: str) -> dict:
+    capture = CAPTURE_STORE.get(capture_id)
 
-    return [device.model_dump() for device in CURRENT_CAPTURE["devices"]]
+    if capture is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Capture not found or expired.",
+        )
+
+    return capture
 
 
-@router.get("/conversations")
-def get_conversations():
-    if CURRENT_CAPTURE["conversations"] is None:
-        return []
+@router.get("/captures/{capture_id}/devices")
+def get_devices(capture_id: str):
+    capture = _get_capture_or_404(capture_id)
+    return [device.model_dump() for device in capture["devices"]]
 
+
+@router.get("/captures/{capture_id}/conversations")
+def get_conversations(capture_id: str):
+    capture = _get_capture_or_404(capture_id)
     return [
         conversation.model_dump()
-        for conversation in CURRENT_CAPTURE["conversations"]
+        for conversation in capture["conversations"]
     ]
 
 
-@router.get("/story")
-def get_story():
-    if CURRENT_CAPTURE["story"] is None:
-        return []
-
-    return [story.model_dump() for story in CURRENT_CAPTURE["story"]]
+@router.get("/captures/{capture_id}/story")
+def get_story(capture_id: str):
+    capture = _get_capture_or_404(capture_id)
+    return [story.model_dump() for story in capture["story"]]
 
 
-@router.get("/timeline")
-def get_timeline():
-    if CURRENT_CAPTURE["timeline"] is None:
-        return []
-
-    return [event.model_dump() for event in CURRENT_CAPTURE["timeline"]]
+@router.get("/captures/{capture_id}/timeline")
+def get_timeline(capture_id: str):
+    capture = _get_capture_or_404(capture_id)
+    return [event.model_dump() for event in capture["timeline"]]

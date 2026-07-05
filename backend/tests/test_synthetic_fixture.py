@@ -4,9 +4,9 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from backend.app.api import upload as upload_module
 from backend.app.api.main import app
 from backend.app.parser.pcap_parser import parse_pcap
+from backend.app.storage.capture_store import CAPTURE_STORE
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SYNTHETIC_PCAP = PROJECT_ROOT / "sample_pcaps" / "test.pcap"
@@ -15,6 +15,7 @@ SAMPLE_RESPONSE = (
 )
 DOCUMENTATION_PREFIXES = ("192.0.2.", "198.51.100.", "203.0.113.")
 EXPECTED_RESPONSE_KEYS = {
+    "capture_id",
     "filename",
     "analysis",
     "capture_summary",
@@ -22,12 +23,8 @@ EXPECTED_RESPONSE_KEYS = {
     "conversations",
     "story",
     "timeline",
+    "processing",
 }
-
-
-def _reset_current_capture() -> None:
-    for key in upload_module.CURRENT_CAPTURE:
-        upload_module.CURRENT_CAPTURE[key] = None
 
 
 def test_synthetic_sample_capture_parses_successfully() -> None:
@@ -47,7 +44,7 @@ def test_synthetic_sample_capture_parses_successfully() -> None:
 
 
 def test_public_sample_response_matches_backend_contract() -> None:
-    _reset_current_capture()
+    CAPTURE_STORE.clear()
     client = TestClient(app, raise_server_exceptions=False)
 
     response = client.post(
@@ -61,13 +58,17 @@ def test_public_sample_response_matches_backend_contract() -> None:
         },
     )
 
-    _reset_current_capture()
+    CAPTURE_STORE.clear()
 
     assert response.status_code == 200
     generated_payload = response.json()
     fixture_payload = json.loads(SAMPLE_RESPONSE.read_text(encoding="utf-8"))
 
     assert set(fixture_payload) == EXPECTED_RESPONSE_KEYS
+    assert fixture_payload["capture_id"] is None
+    assert isinstance(generated_payload["capture_id"], str)
+
+    generated_payload["capture_id"] = None
     assert fixture_payload == generated_payload
 
 

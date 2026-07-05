@@ -86,7 +86,7 @@ def test_unexpected_parser_error_is_not_misclassified(
         raise RuntimeError("unexpected parser defect")
 
     monkeypatch.setattr(
-        "backend.app.parser.pcap_parser.rdpcap",
+        "backend.app.parser.pcap_parser.PcapReader",
         raise_unexpected_error,
     )
 
@@ -95,3 +95,55 @@ def test_unexpected_parser_error_is_not_misclassified(
         match="unexpected parser defect",
     ):
         parse_pcap(str(capture_path))
+
+
+def test_incremental_parser_stops_at_frame_limit(tmp_path: Path) -> None:
+    capture_path = tmp_path / "limited.pcap"
+    packets = [
+        Ether()
+        / IP(
+            src=f"192.0.2.{index + 1}",
+            dst="198.51.100.10",
+        )
+        / UDP(sport=40000 + index, dport=53)
+        for index in range(3)
+    ]
+    wrpcap(str(capture_path), packets)
+
+    from backend.app.parser.pcap_parser import parse_capture
+
+    result = parse_capture(
+        str(capture_path),
+        max_frames=2,
+        max_seconds=60,
+    )
+
+    assert result.is_partial is True
+    assert result.limit_reason == "frame_limit"
+    assert result.frames_processed == 2
+    assert len(result.packets) == 2
+    assert [packet.packet_number for packet in result.packets] == [1, 2]
+
+
+def test_incremental_parser_stops_at_time_limit(
+    monkeypatch,
+) -> None:
+    from backend.app.parser import pcap_parser
+
+    times = iter([0.0, 2.0])
+    monkeypatch.setattr(
+        pcap_parser.time,
+        "monotonic",
+        lambda: next(times),
+    )
+
+    result = pcap_parser.parse_capture(
+        str(SAMPLE_PCAP),
+        max_frames=100,
+        max_seconds=1,
+    )
+
+    assert result.is_partial is True
+    assert result.limit_reason == "time_limit"
+    assert result.frames_processed == 0
+    assert result.packets == []

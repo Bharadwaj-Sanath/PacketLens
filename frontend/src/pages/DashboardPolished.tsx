@@ -23,7 +23,7 @@ import {
 } from "../utils/format";
 
 export default function DashboardPolished() {
-    const { data, setData } = useAnalysis();
+    const { data, notice, setData } = useAnalysis();
     const {
         devices: devicesQuery,
         conversations: conversationsQuery,
@@ -182,7 +182,7 @@ export default function DashboardPolished() {
                             synthetic telemetry
                         </p>
 
-                        {(loading || error) && (
+                        {(loading || error || notice) && (
                             <div className="empty-dashboard__notices">
                                 {loading && (
                                     <Notice tone="info">
@@ -194,6 +194,12 @@ export default function DashboardPolished() {
                                 {error && (
                                     <Notice tone="danger">
                                         {error}
+                                    </Notice>
+                                )}
+
+                                {notice && (
+                                    <Notice tone="danger">
+                                        {notice}
                                     </Notice>
                                 )}
                             </div>
