@@ -328,7 +328,55 @@ def test_dns_payload_confirmation_is_applied_to_the_flow(
         "DNS",
         "DNS",
     ]
+    assert [packet.dns_transaction_id for packet in result.packets] == [
+        0x1234,
+        0x1234,
+    ]
+    assert [packet.dns_is_response for packet in result.packets] == [
+        False,
+        True,
+    ]
+    assert [packet.dns_question_name for packet in result.packets] == [
+        "example.test",
+        "example.test",
+    ]
+    assert [packet.dns_question_type for packet in result.packets] == [1, 1]
+    assert result.packets[1].dns_response_code == 0
 
+
+
+def test_icmp_echo_identifier_and_sequence_are_extracted(
+    tmp_path: Path,
+) -> None:
+    capture_path = tmp_path / "icmp-identity.pcap"
+    request = (
+        Ether(
+            src="02:00:00:00:00:01",
+            dst="02:00:00:00:00:02",
+        )
+        / IP(src="192.0.2.10", dst="198.51.100.20")
+        / ICMP(type=8, id=0x1234, seq=7)
+        / Raw(load=b"echo")
+    )
+    reply = (
+        Ether(
+            src="02:00:00:00:00:02",
+            dst="02:00:00:00:00:01",
+        )
+        / IP(src="198.51.100.20", dst="192.0.2.10")
+        / ICMP(type=0, id=0x1234, seq=7)
+        / Raw(load=b"echo")
+    )
+    wrpcap(str(capture_path), [request, reply])
+
+    packets = parse_capture(str(capture_path)).packets
+
+    assert [packet.icmp_type for packet in packets] == [8, 0]
+    assert [packet.icmp_identifier for packet in packets] == [
+        0x1234,
+        0x1234,
+    ]
+    assert [packet.icmp_sequence for packet in packets] == [7, 7]
 
 def test_capture_metrics_include_unsupported_frame_bytes_and_time(
     tmp_path: Path,

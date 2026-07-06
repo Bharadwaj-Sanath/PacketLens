@@ -2,8 +2,10 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
+import hashlib
 import ipaddress
 from pathlib import Path
+import re
 import struct
 import time
 from typing import Literal
@@ -40,6 +42,39 @@ IP_PROTOCOL_TCP = 6
 IP_PROTOCOL_UDP = 17
 IP_PROTOCOL_IPV6_FRAGMENT = 44
 IP_PROTOCOL_ICMPV6 = 58
+
+_SIP_REQUEST_LINE_RE = re.compile(
+    r"^([A-Z]+)\s+(\S+)\s+SIP/2\.0$",
+    re.IGNORECASE,
+)
+_SIP_RESPONSE_LINE_RE = re.compile(
+    r"^SIP/2\.0\s+(\d{3})(?:\s+(.*))?$",
+    re.IGNORECASE,
+)
+_SIP_CSEQ_RE = re.compile(r"^(\d+)\s+([A-Z]+)$", re.IGNORECASE)
+_SIP_VIA_BRANCH_RE = re.compile(
+    r"(?:^|;)\s*branch=([^;,\s]+)",
+    re.IGNORECASE,
+)
+_SIP_DTMF_SIGNAL_RE = re.compile(
+    r"^\s*signal\s*=\s*([^\s]+)\s*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+_SIP_DTMF_DURATION_RE = re.compile(
+    r"^\s*duration\s*=\s*(\d+)\s*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+_SIP_MAX_HEADER_BYTES = 65_536
+
+_HTTP_REQUEST_LINE_RE = re.compile(
+    r"^([A-Z]+)\s+(\S+)\s+(HTTP/\d(?:\.\d)?)$",
+    re.IGNORECASE,
+)
+_HTTP_RESPONSE_LINE_RE = re.compile(
+    r"^(HTTP/\d(?:\.\d)?)\s+(\d{3})(?:\s+(.*))?$",
+    re.IGNORECASE,
+)
+_HTTP_MAX_HEADER_BYTES = 65_536
 
 
 @dataclass(frozen=True)
@@ -189,18 +224,30 @@ def _transport_details(
     int | None,
     int | None,
     int | None,
+    int | None,
+    int | None,
+    int,
+    int | None,
+    int | None,
 ]:
     if protocol_number == IP_PROTOCOL_TCP and len(payload) >= 20:
         source_port, destination_port = struct.unpack("!HH", payload[:4])
+        sequence = struct.unpack("!I", payload[4:8])[0]
+        acknowledgement = struct.unpack("!I", payload[8:12])[0]
         data_offset = (payload[12] >> 4) * 4
         if data_offset < 20 or data_offset > len(payload):
             data_offset = 20
+        application_payload = payload[data_offset:]
         return (
             source_port,
             destination_port,
             "TCP",
-            payload[data_offset:],
+            application_payload,
             payload[13],
+            sequence,
+            acknowledgement,
+            struct.unpack("!H", payload[14:16])[0],
+            len(application_payload),
             None,
             None,
         )
@@ -215,6 +262,10 @@ def _transport_details(
             None,
             None,
             None,
+            None,
+            0,
+            None,
+            None,
         )
 
     if protocol_number == IP_PROTOCOL_ICMP and len(payload) >= 2:
@@ -224,6 +275,10 @@ def _transport_details(
             "ICMP",
             payload[4:],
             None,
+            None,
+            None,
+            None,
+            0,
             payload[0],
             payload[1],
         )
@@ -235,12 +290,431 @@ def _transport_details(
             "ICMPv6",
             payload[4:],
             None,
+            None,
+            None,
+            None,
+            0,
             payload[0],
             payload[1],
         )
 
-    return None, None, "IP", b"", None, None, None
+    return (
+        None,
+        None,
+        "IP",
+        b"",
+        None,
+        None,
+        None,
+        None,
+        0,
+        None,
+        None,
+    )
 
+
+
+def _decode_dns_name(
+    message: bytes,
+    offset: int,
+) -> tuple[str | None, int | None]:
+    """Decode one DNS name while protecting against pointer loops."""
+    labels: list[str] = []
+    cursor = offset
+    next_offset: int | None = None
+    visited: set[int] = set()
+
+    while True:
+        if cursor >= len(message) or cursor in visited:
+            return None, None
+        visited.add(cursor)
+
+        length = message[cursor]
+        if length == 0:
+            if next_offset is None:
+                next_offset = cursor + 1
+            break
+
+        if length & 0xC0 == 0xC0:
+            if cursor + 1 >= len(message):
+                return None, None
+            pointer = ((length & 0x3F) << 8) | message[cursor + 1]
+            if pointer >= len(message):
+                return None, None
+            if next_offset is None:
+                next_offset = cursor + 2
+            cursor = pointer
+            continue
+
+        if length & 0xC0 or length > 63:
+            return None, None
+
+        label_start = cursor + 1
+        label_end = label_start + length
+        if label_end > len(message):
+            return None, None
+
+        labels.append(
+            message[label_start:label_end].decode(
+                "utf-8",
+                errors="replace",
+            )
+        )
+        cursor = label_end
+
+        if len(labels) > 127:
+            return None, None
+
+    return ".".join(labels) or ".", next_offset
+
+
+def _dns_metadata(
+    payload: bytes,
+    transport_protocol: str,
+    source_port: int | None,
+    destination_port: int | None,
+) -> dict[str, int | str | bool | None]:
+    """Extract safe DNS header and first-question metadata when available."""
+    if 53 not in {source_port, destination_port}:
+        return {}
+
+    message = payload
+    if transport_protocol == "TCP":
+        if len(message) < 14:
+            return {}
+        declared_length = int.from_bytes(message[:2], "big")
+        if declared_length < 12 or len(message) - 2 < declared_length:
+            return {}
+        message = message[2 : 2 + declared_length]
+
+    if len(message) < 12:
+        return {}
+
+    flags = int.from_bytes(message[2:4], "big")
+    opcode = (flags >> 11) & 0x0F
+    if opcode > 6:
+        return {}
+
+    question_count = int.from_bytes(message[4:6], "big")
+    answer_count = int.from_bytes(message[6:8], "big")
+    authority_count = int.from_bytes(message[8:10], "big")
+    additional_count = int.from_bytes(message[10:12], "big")
+
+    if (
+        question_count
+        + answer_count
+        + authority_count
+        + additional_count
+        == 0
+    ):
+        return {}
+
+    question_name: str | None = None
+    question_type: int | None = None
+    question_class: int | None = None
+
+    if question_count:
+        question_name, question_end = _decode_dns_name(message, 12)
+        if question_end is None or question_end + 4 > len(message):
+            return {}
+        question_type = int.from_bytes(
+            message[question_end : question_end + 2],
+            "big",
+        )
+        question_class = int.from_bytes(
+            message[question_end + 2 : question_end + 4],
+            "big",
+        )
+
+    return {
+        "dns_transaction_id": int.from_bytes(message[:2], "big"),
+        "dns_is_response": bool(flags & 0x8000),
+        "dns_opcode": opcode,
+        "dns_response_code": flags & 0x0F,
+        "dns_question_name": question_name,
+        "dns_question_type": question_type,
+        "dns_question_class": question_class,
+        "dns_answer_count": answer_count,
+        "dns_authority_count": authority_count,
+        "dns_additional_count": additional_count,
+    }
+
+
+
+def _http_metadata(
+    payload: bytes,
+    transport_protocol: str,
+) -> dict[str, int | str | bool | None]:
+    """Extract one packet-contained HTTP start line and header block.
+
+    Body continuation across later TCP segments is reconstructed separately.
+    This parser never treats a port number alone as HTTP evidence.
+    """
+    if transport_protocol != "TCP" or not payload:
+        return {}
+
+    sample = payload[:_HTTP_MAX_HEADER_BYTES]
+    header_end = sample.find(b"\r\n\r\n")
+    separator_length = 4
+    if header_end < 0:
+        header_end = sample.find(b"\n\n")
+        separator_length = 2
+
+    header_complete = header_end >= 0
+    if header_complete:
+        header_bytes = sample[:header_end]
+        consumed_header_bytes = header_end + separator_length
+    else:
+        header_bytes = sample
+        consumed_header_bytes = len(sample)
+
+    header_text = header_bytes.decode("latin-1", errors="replace")
+    raw_lines = header_text.replace("\r\n", "\n").split("\n")
+    if not raw_lines:
+        return {}
+
+    first_line = raw_lines[0].strip()
+    response_match = _HTTP_RESPONSE_LINE_RE.match(first_line)
+    request_match = _HTTP_REQUEST_LINE_RE.match(first_line)
+    if response_match is None and request_match is None:
+        return {}
+
+    unfolded: list[str] = []
+    for line in raw_lines[1:]:
+        if line[:1] in {" ", "\t"} and unfolded:
+            unfolded[-1] = f"{unfolded[-1]} {line.strip()}"
+        else:
+            unfolded.append(line)
+
+    headers: dict[str, list[str]] = {}
+    for line in unfolded:
+        if ":" not in line:
+            continue
+        name, value = line.split(":", 1)
+        normalized = name.strip().lower()
+        if normalized:
+            headers.setdefault(normalized, []).append(value.strip())
+
+    def header(name: str) -> str | None:
+        values = headers.get(name)
+        return values[0] if values else None
+
+    content_length: int | None = None
+    content_length_value = header("content-length")
+    if content_length_value is not None:
+        try:
+            parsed_length = int(content_length_value.strip())
+        except ValueError:
+            parsed_length = -1
+        if parsed_length >= 0:
+            content_length = parsed_length
+
+    if response_match is not None:
+        is_response = True
+        method = None
+        request_target = None
+        version = response_match.group(1).upper()
+        status_code = int(response_match.group(2))
+        reason_phrase = (response_match.group(3) or "").strip() or None
+    else:
+        assert request_match is not None
+        is_response = False
+        method = request_match.group(1).upper()
+        request_target = request_match.group(2)
+        version = request_match.group(3).upper()
+        status_code = None
+        reason_phrase = None
+
+    body_bytes = (
+        max(0, len(payload) - consumed_header_bytes)
+        if header_complete
+        else 0
+    )
+
+    return {
+        "http_is_response": is_response,
+        "http_method": method,
+        "http_request_target": request_target,
+        "http_version": version,
+        "http_status_code": status_code,
+        "http_reason_phrase": reason_phrase,
+        "http_host": header("host"),
+        "http_content_type": header("content-type"),
+        "http_content_length": content_length,
+        "http_transfer_encoding": header("transfer-encoding"),
+        "http_connection": header("connection"),
+        "http_user_agent": header("user-agent"),
+        "http_server": header("server"),
+        "http_header_bytes": consumed_header_bytes,
+        "http_body_bytes_in_packet": body_bytes,
+        "http_header_complete": header_complete,
+    }
+
+
+def _sip_metadata(payload: bytes) -> dict[str, int | str | bool | None]:
+    """Extract bounded SIP message metadata from one captured payload.
+
+    The parser records only fields that are present in a complete SIP start
+    line and header block carried by this packet. It does not reassemble SIP
+    over TCP or claim that a complete dialog exists from one message alone.
+    """
+    if not payload:
+        return {}
+
+    sample = payload[:_SIP_MAX_HEADER_BYTES]
+    header_end = sample.find(b"\r\n\r\n")
+    separator_length = 4
+    if header_end < 0:
+        header_end = sample.find(b"\n\n")
+        separator_length = 2
+
+    if header_end < 0:
+        header_bytes = sample
+        body_bytes = b""
+    else:
+        header_bytes = sample[:header_end]
+        body_bytes = sample[header_end + separator_length :]
+
+    header_text = header_bytes.decode("latin-1", errors="replace")
+    raw_lines = header_text.replace("\r\n", "\n").split("\n")
+    if not raw_lines:
+        return {}
+
+    first_line = raw_lines[0].strip()
+    response_match = _SIP_RESPONSE_LINE_RE.match(first_line)
+    request_match = _SIP_REQUEST_LINE_RE.match(first_line)
+    if response_match is None and request_match is None:
+        return {}
+
+    unfolded: list[str] = []
+    for line in raw_lines[1:]:
+        if line[:1] in {" ", "\t"} and unfolded:
+            unfolded[-1] = f"{unfolded[-1]} {line.strip()}"
+        else:
+            unfolded.append(line)
+
+    headers: dict[str, list[str]] = {}
+    for line in unfolded:
+        if ":" not in line:
+            continue
+        name, value = line.split(":", 1)
+        normalized = name.strip().lower()
+        if not normalized:
+            continue
+        headers.setdefault(normalized, []).append(value.strip())
+
+    compact_aliases = {
+        "call-id": ("call-id", "i"),
+        "from": ("from", "f"),
+        "to": ("to", "t"),
+        "via": ("via", "v"),
+        "content-type": ("content-type", "c"),
+        "content-length": ("content-length", "l"),
+    }
+
+    def header(name: str) -> str | None:
+        for candidate in compact_aliases.get(name, (name,)):
+            values = headers.get(candidate)
+            if values:
+                return values[0]
+        return None
+
+    cseq_number: int | None = None
+    cseq_method: str | None = None
+    cseq_value = header("cseq")
+    if cseq_value:
+        cseq_match = _SIP_CSEQ_RE.match(cseq_value.strip())
+        if cseq_match:
+            cseq_number = int(cseq_match.group(1))
+            cseq_method = cseq_match.group(2).upper()
+
+    content_length: int | None = None
+    content_length_value = header("content-length")
+    if content_length_value:
+        try:
+            parsed_length = int(content_length_value.strip())
+        except ValueError:
+            parsed_length = -1
+        if parsed_length >= 0:
+            content_length = parsed_length
+            body_bytes = body_bytes[:parsed_length]
+
+    via_branch: str | None = None
+    via_value = header("via")
+    if via_value:
+        branch_match = _SIP_VIA_BRANCH_RE.search(via_value)
+        if branch_match:
+            via_branch = branch_match.group(1)
+
+    content_type = header("content-type")
+    dtmf_signal: str | None = None
+    dtmf_duration: int | None = None
+    if content_type and content_type.split(";", 1)[0].strip().lower() in {
+        "application/dtmf-relay",
+        "application/dtmf",
+    }:
+        body_text = body_bytes.decode("latin-1", errors="replace")
+        signal_match = _SIP_DTMF_SIGNAL_RE.search(body_text)
+        duration_match = _SIP_DTMF_DURATION_RE.search(body_text)
+        if signal_match:
+            dtmf_signal = signal_match.group(1)
+        if duration_match:
+            dtmf_duration = int(duration_match.group(1))
+
+    if response_match is not None:
+        is_response = True
+        method = None
+        request_uri = None
+        status_code = int(response_match.group(1))
+        reason_phrase = (response_match.group(2) or "").strip() or None
+    else:
+        assert request_match is not None
+        is_response = False
+        method = request_match.group(1).upper()
+        request_uri = request_match.group(2)
+        status_code = None
+        reason_phrase = None
+
+    return {
+        "sip_is_response": is_response,
+        "sip_method": method,
+        "sip_status_code": status_code,
+        "sip_reason_phrase": reason_phrase,
+        "sip_request_uri": request_uri,
+        "sip_call_id": header("call-id"),
+        "sip_cseq_number": cseq_number,
+        "sip_cseq_method": cseq_method,
+        "sip_from": header("from"),
+        "sip_to": header("to"),
+        "sip_content_type": content_type,
+        "sip_content_length": content_length,
+        "sip_user_agent": header("user-agent"),
+        "sip_server": header("server"),
+        "sip_via_branch": via_branch,
+        "sip_dtmf_signal": dtmf_signal,
+        "sip_dtmf_duration_ms": dtmf_duration,
+    }
+
+
+def _icmp_echo_identity(
+    transport_payload: bytes,
+    transport_protocol: str,
+    icmp_type: int | None,
+) -> tuple[int | None, int | None]:
+    echo_types = {
+        "ICMP": {0, 8},
+        "ICMPv6": {128, 129},
+    }
+    if (
+        icmp_type not in echo_types.get(transport_protocol, set())
+        or len(transport_payload) < 8
+    ):
+        return None, None
+
+    return (
+        int.from_bytes(transport_payload[4:6], "big"),
+        int.from_bytes(transport_payload[6:8], "big"),
+    )
 
 def _parse_ipv4(
     data: bytes,
@@ -266,6 +740,7 @@ def _parse_ipv4(
     packet_end = min(len(data), offset + total_length) if total_length else len(data)
     identification = struct.unpack("!H", data[offset + 4 : offset + 6])[0]
     flags_fragment = struct.unpack("!H", data[offset + 6 : offset + 8])[0]
+    dont_fragment = bool(flags_fragment & 0x4000)
     more_fragments = bool(flags_fragment & 0x2000)
     fragment_offset = (flags_fragment & 0x1FFF) * 8
     protocol_number = data[offset + 9]
@@ -273,6 +748,19 @@ def _parse_ipv4(
     destination_ip = str(ipaddress.IPv4Address(data[offset + 16 : offset + 20]))
     fragment_key = (source_ip, destination_ip, identification, protocol_number)
     transport_payload = data[offset + header_length : packet_end]
+    declared_payload_bytes = (
+        max(total_length - header_length, 0)
+        if total_length
+        else len(transport_payload)
+    )
+    captured_payload_bytes = len(transport_payload)
+    payload_truncated = captured_payload_bytes < declared_payload_bytes
+    is_fragment = more_fragments or fragment_offset > 0
+    fragment_payload_sha256 = (
+        hashlib.sha256(transport_payload).hexdigest()
+        if is_fragment
+        else None
+    )
 
     if fragment_offset > 0:
         context = fragment_cache.get(fragment_key)
@@ -290,6 +778,13 @@ def _parse_ipv4(
                 fragment_id=identification,
                 fragment_offset=fragment_offset,
                 more_fragments=more_fragments,
+                dont_fragment=dont_fragment,
+                ip_header_bytes=header_length,
+                ip_total_length=total_length or None,
+                ip_payload_bytes=declared_payload_bytes,
+                captured_ip_payload_bytes=captured_payload_bytes,
+                ip_payload_truncated=payload_truncated,
+                fragment_payload_sha256=fragment_payload_sha256,
             )
 
         return PacketInfo(
@@ -308,6 +803,13 @@ def _parse_ipv4(
             fragment_id=identification,
             fragment_offset=fragment_offset,
             more_fragments=more_fragments,
+            dont_fragment=dont_fragment,
+            ip_header_bytes=header_length,
+            ip_total_length=total_length or None,
+            ip_payload_bytes=declared_payload_bytes,
+            captured_ip_payload_bytes=captured_payload_bytes,
+            ip_payload_truncated=payload_truncated,
+            fragment_payload_sha256=fragment_payload_sha256,
         )
 
     (
@@ -316,6 +818,10 @@ def _parse_ipv4(
         transport_protocol,
         application_payload,
         tcp_flags,
+        tcp_sequence,
+        tcp_acknowledgement,
+        tcp_window,
+        tcp_payload_bytes,
         icmp_type,
         icmp_code,
     ) = _transport_details(transport_payload, protocol_number)
@@ -331,6 +837,23 @@ def _parse_ipv4(
         protocol, payload_protocol = "ICMP", None
     else:
         protocol, payload_protocol = "IPv4", None
+
+    dns_metadata = _dns_metadata(
+        application_payload,
+        transport_protocol,
+        source_port,
+        destination_port,
+    )
+    sip_metadata = _sip_metadata(application_payload)
+    http_metadata = _http_metadata(
+        application_payload,
+        transport_protocol,
+    )
+    icmp_identifier, icmp_sequence = _icmp_echo_identity(
+        transport_payload,
+        transport_protocol,
+        icmp_type,
+    )
 
     if more_fragments:
         fragment_cache[fragment_key] = _FragmentContext(
@@ -355,11 +878,27 @@ def _parse_ipv4(
         destination_port=destination_port,
         length=wire_length,
         tcp_flags=tcp_flags,
+        tcp_sequence=tcp_sequence,
+        tcp_acknowledgement=tcp_acknowledgement,
+        tcp_window=tcp_window,
+        tcp_payload_bytes=tcp_payload_bytes,
         icmp_type=icmp_type,
         icmp_code=icmp_code,
+        icmp_identifier=icmp_identifier,
+        icmp_sequence=icmp_sequence,
+        **dns_metadata,
+        **sip_metadata,
+        **http_metadata,
         fragment_id=identification if (more_fragments or fragment_offset) else None,
         fragment_offset=fragment_offset,
         more_fragments=more_fragments,
+        dont_fragment=dont_fragment,
+        ip_header_bytes=header_length,
+        ip_total_length=total_length or None,
+        ip_payload_bytes=declared_payload_bytes,
+        captured_ip_payload_bytes=captured_payload_bytes,
+        ip_payload_truncated=payload_truncated,
+        fragment_payload_sha256=fragment_payload_sha256,
     )
 
 
@@ -414,6 +953,10 @@ def _parse_ipv6(
         transport_protocol,
         application_payload,
         tcp_flags,
+        tcp_sequence,
+        tcp_acknowledgement,
+        tcp_window,
+        tcp_payload_bytes,
         icmp_type,
         icmp_code,
     ) = _transport_details(transport_payload, next_header)
@@ -430,6 +973,23 @@ def _parse_ipv6(
     else:
         protocol, payload_protocol = "IPv6", None
 
+    dns_metadata = _dns_metadata(
+        application_payload,
+        transport_protocol,
+        source_port,
+        destination_port,
+    )
+    sip_metadata = _sip_metadata(application_payload)
+    http_metadata = _http_metadata(
+        application_payload,
+        transport_protocol,
+    )
+    icmp_identifier, icmp_sequence = _icmp_echo_identity(
+        transport_payload,
+        transport_protocol,
+        icmp_type,
+    )
+
     return PacketInfo(
         packet_number=packet_number,
         timestamp=timestamp,
@@ -444,8 +1004,17 @@ def _parse_ipv6(
         destination_port=destination_port,
         length=wire_length,
         tcp_flags=tcp_flags,
+        tcp_sequence=tcp_sequence,
+        tcp_acknowledgement=tcp_acknowledgement,
+        tcp_window=tcp_window,
+        tcp_payload_bytes=tcp_payload_bytes,
         icmp_type=icmp_type,
         icmp_code=icmp_code,
+        icmp_identifier=icmp_identifier,
+        icmp_sequence=icmp_sequence,
+        **dns_metadata,
+        **sip_metadata,
+        **http_metadata,
         fragment_id=fragment_id,
         fragment_offset=fragment_offset,
         more_fragments=False,

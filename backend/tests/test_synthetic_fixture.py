@@ -19,6 +19,8 @@ EXPECTED_RESPONSE_KEYS = {
     "filename",
     "analysis",
     "capture_summary",
+    "reconstruction",
+    "events",
     "devices",
     "conversations",
     "story",

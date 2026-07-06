@@ -13,6 +13,7 @@ from backend.app.analysis.capture_summary import generate_capture_summary
 from backend.app.analysis.conversation_engine import build_conversations
 from backend.app.analysis.device_profiler import build_device_profiles
 from backend.app.analysis.network_story import generate_network_story
+from backend.app.analysis.reconstruction_engine import reconstruct_events
 from backend.app.analysis.timeline_engine import build_timeline
 from backend.app.config import (
     MAX_CAPTURE_FRAMES,
@@ -156,6 +157,7 @@ def _process_capture(temp_path: Path) -> dict:
         capture_duration=parse_result.capture_duration,
     )
     conversations = build_conversations(packets)
+    reconstruction = reconstruct_events(packets, conversations)
     devices = build_device_profiles(packets)
     story = generate_network_story(conversations)
     timeline = build_timeline(packets)
@@ -192,6 +194,14 @@ def _process_capture(temp_path: Path) -> dict:
     return {
         "analysis": analysis,
         "summary": summary,
+        "packet_index": {
+            packet.packet_number: packet for packet in packets
+        },
+        "reconstruction": reconstruction.summary,
+        "events": reconstruction.events,
+        "event_index": {
+            event.event_id: event for event in reconstruction.events
+        },
         "devices": devices,
         "conversations": conversations,
         "story": story,
@@ -240,6 +250,10 @@ async def upload_pcap(file: UploadFile = File(...)):
             "filename": safe_name,
             "analysis": result["analysis"],
             "capture_summary": result["summary"],
+            "reconstruction": result["reconstruction"].model_dump(),
+            "events": [
+                event.model_dump() for event in result["events"][:10]
+            ],
             "devices": [d.model_dump() for d in result["devices"][:10]],
             "conversations": [
                 c.model_dump() for c in result["conversations"][:10]
@@ -341,3 +355,45 @@ def get_story(capture_id: str):
 def get_timeline(capture_id: str):
     capture = _get_capture_or_404(capture_id)
     return [event.model_dump() for event in capture["timeline"]]
+
+
+@router.get("/captures/{capture_id}/reconstruction")
+def get_reconstruction_summary(capture_id: str):
+    capture = _get_capture_or_404(capture_id)
+    return capture["reconstruction"].model_dump()
+
+
+@router.get("/captures/{capture_id}/events")
+def get_reconstructed_events(capture_id: str):
+    capture = _get_capture_or_404(capture_id)
+    return [event.model_dump() for event in capture["events"]]
+
+
+@router.get("/captures/{capture_id}/events/{event_id}")
+def get_reconstructed_event(capture_id: str, event_id: str):
+    capture = _get_capture_or_404(capture_id)
+
+    event = capture["event_index"].get(event_id)
+
+    if event is not None:
+        return event.model_dump()
+
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="Reconstructed event not found.",
+    )
+
+
+@router.get("/captures/{capture_id}/packets/{packet_number}")
+def get_packet_record(capture_id: str, packet_number: int):
+    capture = _get_capture_or_404(capture_id)
+
+    packet = capture["packet_index"].get(packet_number)
+
+    if packet is not None:
+        return packet.model_dump()
+
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="Packet record not found.",
+    )

@@ -445,3 +445,38 @@
         font-size: 17px;
     }
 }
+
+/* Reconstructed event highlights */
+
+.story-reconstruction-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin-top: 16px;
+}
+
+.story-reconstruction-more {
+    display: inline-flex;
+    margin-top: 13px;
+    color: #79ddea;
+    font-size: 13px;
+    font-weight: 580;
+    line-height: 1.4;
+}
+
+.story-reconstruction-more:hover {
+    color: #b3f5fb;
+}
+
+.story-reconstruction-evidence {
+    margin-top: 18px;
+}
+
+.story-reconstruction-empty {
+    margin-top: 12px;
+    border: 1px dashed rgba(148, 163, 184, 0.2);
+    border-radius: 11px;
+    background: rgba(255, 255, 255, 0.015);
+    padding: 13px 14px;
+    color: #9da6b3;
+}

@@ -68,24 +68,45 @@ def _matches_first_direction(
     )
 
 
+def conversation_key(
+    source_ip: str,
+    source_port: int | None,
+    destination_ip: str,
+    destination_port: int | None,
+    protocol: str,
+) -> tuple:
+    """Return the canonical key shared by flow and event reconstruction."""
+    endpoint1 = (source_ip, source_port)
+    endpoint2 = (destination_ip, destination_port)
+
+    return (
+        tuple(
+            sorted(
+                [endpoint1, endpoint2],
+                key=_sortable_endpoint,
+            )
+        ),
+        protocol,
+    )
+
+
+def conversation_key_for_packet(packet: PacketInfo) -> tuple:
+    return conversation_key(
+        packet.source_ip,
+        packet.source_port,
+        packet.destination_ip,
+        packet.destination_port,
+        packet.protocol,
+    )
+
+
 def build_conversations(
     packets: list[PacketInfo],
 ) -> list[Conversation]:
     conversations: dict = {}
 
     for packet in packets:
-        endpoint1 = (packet.source_ip, packet.source_port)
-        endpoint2 = (packet.destination_ip, packet.destination_port)
-
-        key = (
-            tuple(
-                sorted(
-                    [endpoint1, endpoint2],
-                    key=_sortable_endpoint,
-                )
-            ),
-            packet.protocol,
-        )
+        key = conversation_key_for_packet(packet)
 
         if key not in conversations:
             conversation = Conversation(

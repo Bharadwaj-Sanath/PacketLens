@@ -24,6 +24,8 @@ EXPECTED_RESPONSE_KEYS = {
     "filename",
     "analysis",
     "capture_summary",
+    "reconstruction",
+    "events",
     "devices",
     "conversations",
     "story",
@@ -79,6 +81,24 @@ def test_upload_valid_pcap_preserves_response_structure(
     assert processing["capture_start"] is not None
     assert processing["capture_end"] is not None
     assert payload["capture_summary"]["analyzed_bytes"] == payload["capture_summary"]["total_bytes"]
+    reconstruction = payload["reconstruction"]
+    assert reconstruction["engine_version"] == "2.8-final-reconstruction-regression"
+    assert reconstruction["event_count"] == 6
+    assert reconstruction["flow_event_count"] == 3
+    assert reconstruction["higher_level_event_count"] == 3
+    assert reconstruction["analyzed_packets"] == 8
+    assert reconstruction["linked_packets"] == 8
+    assert reconstruction["evidence_coverage_percent"] == 100.0
+    assert reconstruction["higher_level_linked_packets"] == 6
+    assert reconstruction["higher_level_evidence_coverage_percent"] == 75.0
+    assert reconstruction["event_type_counts"] == {
+        "flow_observed": 3,
+        "icmp_echo_matched": 1,
+        "tcp_connection_established": 1,
+        "tcp_session_observed": 1,
+    }
+    assert reconstruction["unlinked_packet_numbers"] == []
+    assert len(payload["events"]) == 6
     assert processing["parse_ms"] >= 0
     assert processing["analysis_ms"] >= 0
     assert processing["processing_ms"] >= processing["parse_ms"]
@@ -179,6 +199,20 @@ def test_upload_accepts_valid_but_unsupported_capture(
     assert body["processing"]["unsupported_by_link_type"] == {
         "USB Linux": 1
     }
+    assert body["reconstruction"] == {
+        "engine_version": "2.8-final-reconstruction-regression",
+        "event_count": 0,
+        "flow_event_count": 0,
+        "higher_level_event_count": 0,
+        "analyzed_packets": 0,
+        "linked_packets": 0,
+        "evidence_coverage_percent": 0.0,
+        "higher_level_linked_packets": 0,
+        "higher_level_evidence_coverage_percent": 0.0,
+        "event_type_counts": {},
+        "unlinked_packet_numbers": [],
+    }
+    assert body["events"] == []
 
 
 def test_upload_rejects_invalid_extension(
@@ -615,3 +649,93 @@ def test_large_timeline_response_is_gzip_compressed(
     assert response.headers["content-encoding"] == "gzip"
     assert "Accept-Encoding" in response.headers["vary"]
     assert len(response.json()) == 500
+
+
+def test_reconstructed_event_and_packet_evidence_endpoints(
+    client: TestClient,
+) -> None:
+    upload_response = client.post(
+        "/upload",
+        files={
+            "file": (
+                "sample.pcap",
+                SAMPLE_PCAP.read_bytes(),
+                "application/vnd.tcpdump.pcap",
+            )
+        },
+    )
+
+    assert upload_response.status_code == 200
+    upload_payload = upload_response.json()
+    capture_id = upload_payload["capture_id"]
+
+    summary_response = client.get(
+        f"/captures/{capture_id}/reconstruction"
+    )
+    assert summary_response.status_code == 200
+    assert summary_response.json() == upload_payload["reconstruction"]
+
+    events_response = client.get(f"/captures/{capture_id}/events")
+    assert events_response.status_code == 200
+    events = events_response.json()
+    assert len(events) == upload_payload["reconstruction"]["event_count"]
+
+    event = events[0]
+    event_response = client.get(
+        f"/captures/{capture_id}/events/{event['event_id']}"
+    )
+    assert event_response.status_code == 200
+    assert event_response.json() == event
+
+    packet_number = event["evidence"]["first_packet_number"]
+    packet_response = client.get(
+        f"/captures/{capture_id}/packets/{packet_number}"
+    )
+    assert packet_response.status_code == 200
+    assert packet_response.json()["packet_number"] == packet_number
+
+    syn_response = client.get(
+        f"/captures/{capture_id}/packets/3"
+    )
+    assert syn_response.status_code == 200
+    syn_packet = syn_response.json()
+    assert syn_packet["tcp_flags"] == 0x02
+    assert syn_packet["tcp_sequence"] == 1000
+    assert syn_packet["tcp_acknowledgement"] == 0
+    assert syn_packet["tcp_payload_bytes"] == 0
+
+    payload_response = client.get(
+        f"/captures/{capture_id}/packets/5"
+    )
+    assert payload_response.status_code == 200
+    assert payload_response.json()["tcp_payload_bytes"] == 39
+
+
+def test_unknown_event_and_packet_records_return_not_found(
+    client: TestClient,
+) -> None:
+    upload_response = client.post(
+        "/upload",
+        files={
+            "file": (
+                "sample.pcap",
+                SAMPLE_PCAP.read_bytes(),
+                "application/vnd.tcpdump.pcap",
+            )
+        },
+    )
+    capture_id = upload_response.json()["capture_id"]
+
+    event_response = client.get(
+        f"/captures/{capture_id}/events/not-an-event"
+    )
+    packet_response = client.get(
+        f"/captures/{capture_id}/packets/999999"
+    )
+
+    assert event_response.status_code == 404
+    assert event_response.json()["detail"] == (
+        "Reconstructed event not found."
+    )
+    assert packet_response.status_code == 404
+    assert packet_response.json()["detail"] == "Packet record not found."

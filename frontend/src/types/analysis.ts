@@ -80,6 +80,135 @@ export interface TimelineEvent {
     protocol: string;
 }
 
+
+export interface ReconstructionSummary {
+    engine_version: string;
+    event_count: number;
+    flow_event_count: number;
+    higher_level_event_count: number;
+    analyzed_packets: number;
+    linked_packets: number;
+    evidence_coverage_percent: number;
+    higher_level_linked_packets: number;
+    higher_level_evidence_coverage_percent: number;
+    event_type_counts: Record<string, number>;
+    unlinked_packet_numbers: number[];
+}
+
+export interface PacketEvidence {
+    packet_numbers: number[];
+    payload_packet_numbers: number[];
+    packet_count: number;
+    first_packet_number: number;
+    last_packet_number: number;
+}
+
+export interface ReconstructedEvent {
+    event_id: string;
+    event_type: string;
+    category:
+        | "flow"
+        | "transport"
+        | "name-resolution"
+        | "control"
+        | "fragmentation"
+        | "signaling"
+        | "application";
+    status: "observed" | "matched" | "unmatched" | "incomplete";
+    confidence: "confirmed" | "inferred";
+    classification_scope: "packet" | "flow" | "transaction";
+    start_time: number;
+    end_time: number;
+    source_ip: string;
+    destination_ip: string;
+    source_port: number | null;
+    destination_port: number | null;
+    protocol: string;
+    directionality: Conversation["directionality"];
+    title: string;
+    summary: string;
+    evidence: PacketEvidence;
+    attributes: Record<string, unknown>;
+}
+
+export interface PacketRecord {
+    packet_number: number;
+    timestamp: number;
+    source_ip: string;
+    destination_ip: string;
+    protocol: string;
+    network_layer: string;
+    transport_protocol: string;
+    payload_protocol: string | null;
+    ip_protocol_number: number | null;
+    source_port: number | null;
+    destination_port: number | null;
+    length: number;
+    tcp_flags: number | null;
+    tcp_sequence: number | null;
+    tcp_acknowledgement: number | null;
+    tcp_window: number | null;
+    tcp_payload_bytes: number;
+    icmp_type: number | null;
+    icmp_code: number | null;
+    icmp_identifier: number | null;
+    icmp_sequence: number | null;
+    dns_transaction_id: number | null;
+    dns_is_response: boolean | null;
+    dns_opcode: number | null;
+    dns_response_code: number | null;
+    dns_question_name: string | null;
+    dns_question_type: number | null;
+    dns_question_class: number | null;
+    dns_answer_count: number | null;
+    dns_authority_count: number | null;
+    dns_additional_count: number | null;
+    sip_is_response: boolean | null;
+    sip_method: string | null;
+    sip_status_code: number | null;
+    sip_reason_phrase: string | null;
+    sip_request_uri: string | null;
+    sip_call_id: string | null;
+    sip_cseq_number: number | null;
+    sip_cseq_method: string | null;
+    sip_from: string | null;
+    sip_to: string | null;
+    sip_content_type: string | null;
+    sip_content_length: number | null;
+    sip_user_agent: string | null;
+    sip_server: string | null;
+    sip_via_branch: string | null;
+    sip_dtmf_signal: string | null;
+    sip_dtmf_duration_ms: number | null;
+    http_is_response: boolean | null;
+    http_method: string | null;
+    http_request_target: string | null;
+    http_version: string | null;
+    http_status_code: number | null;
+    http_reason_phrase: string | null;
+    http_host: string | null;
+    http_content_type: string | null;
+    http_content_length: number | null;
+    http_transfer_encoding: string | null;
+    http_connection: string | null;
+    http_user_agent: string | null;
+    http_server: string | null;
+    http_header_bytes: number | null;
+    http_body_bytes_in_packet: number;
+    http_header_complete: boolean;
+    arp_operation: number | null;
+    fragment_id: number | null;
+    fragment_offset: number;
+    more_fragments: boolean;
+    dont_fragment: boolean;
+    ip_header_bytes: number | null;
+    ip_total_length: number | null;
+    ip_payload_bytes: number | null;
+    captured_ip_payload_bytes: number | null;
+    ip_payload_truncated: boolean;
+    fragment_payload_sha256: string | null;
+}
+
 export interface ProcessingMetadata {
     is_partial: boolean;
     limit_reason: "frame_limit" | "time_limit" | null;
@@ -111,6 +240,10 @@ export interface UploadResponse {
     analysis: Analysis;
 
     capture_summary: CaptureSummary;
+
+    reconstruction: ReconstructionSummary;
+
+    events: ReconstructedEvent[];
 
     devices: Device[];
 

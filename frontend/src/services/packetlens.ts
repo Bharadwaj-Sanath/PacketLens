@@ -4,6 +4,9 @@ import api from "./api";
 import type {
     Conversation,
     Device,
+    PacketRecord,
+    ReconstructedEvent,
+    ReconstructionSummary,
     StoryEvent,
     TimelineEvent,
     UploadResponse,
@@ -85,6 +88,49 @@ export async function getTimeline(
 ): Promise<TimelineEvent[]> {
     const response = await api.get<TimelineEvent[]>(
         `/captures/${encodeURIComponent(captureId)}/timeline`
+    );
+
+    return response.data;
+}
+
+
+export async function getReconstructionSummary(
+    captureId: string
+): Promise<ReconstructionSummary> {
+    const response = await api.get<ReconstructionSummary>(
+        `/captures/${encodeURIComponent(captureId)}/reconstruction`
+    );
+
+    return response.data;
+}
+
+export async function getReconstructedEvents(
+    captureId: string
+): Promise<ReconstructedEvent[]> {
+    const response = await api.get<ReconstructedEvent[]>(
+        `/captures/${encodeURIComponent(captureId)}/events`
+    );
+
+    return response.data;
+}
+
+export async function getReconstructedEvent(
+    captureId: string,
+    eventId: string
+): Promise<ReconstructedEvent> {
+    const response = await api.get<ReconstructedEvent>(
+        `/captures/${encodeURIComponent(captureId)}/events/${encodeURIComponent(eventId)}`
+    );
+
+    return response.data;
+}
+
+export async function getPacketRecord(
+    captureId: string,
+    packetNumber: number
+): Promise<PacketRecord> {
+    const response = await api.get<PacketRecord>(
+        `/captures/${encodeURIComponent(captureId)}/packets/${packetNumber}`
     );
 
     return response.data;

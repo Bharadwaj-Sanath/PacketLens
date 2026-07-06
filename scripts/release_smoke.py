@@ -1,7 +1,8 @@
 """Production-style PacketLens release smoke test.
 
 Run this after starting the FastAPI API and a production frontend preview.
-The script uploads only the repository's deterministic synthetic capture.
+The script uploads only the repository's deterministic synthetic capture and
+verifies both capture summaries and evidence-backed reconstruction endpoints.
 """
 
 from __future__ import annotations
@@ -149,6 +150,79 @@ def run_api_checks(client: httpx.Client, api_url: str, origin: str) -> None:
             )
 
     _pass("Capture-specific result endpoints")
+
+    reconstruction = client.get(
+        f"{api_url}/captures/{capture_id}/reconstruction"
+    )
+    _expect_status(reconstruction, 200, "reconstruction summary")
+    reconstruction_payload = reconstruction.json()
+
+    if reconstruction_payload.get("higher_level_event_count") != 3:
+        raise RuntimeError(
+            "Synthetic capture did not produce three higher-level events."
+        )
+
+    if reconstruction_payload.get("higher_level_linked_packets") != 6:
+        raise RuntimeError(
+            "Synthetic capture higher-level packet evidence was incomplete."
+        )
+
+    if (
+        reconstruction_payload.get(
+            "higher_level_evidence_coverage_percent"
+        )
+        != 75.0
+    ):
+        raise RuntimeError(
+            "Synthetic capture higher-level evidence coverage was unexpected."
+        )
+
+    events_response = client.get(
+        f"{api_url}/captures/{capture_id}/events"
+    )
+    _expect_status(events_response, 200, "reconstructed events")
+    events = events_response.json()
+
+    if not isinstance(events, list) or len(events) != 6:
+        raise RuntimeError(
+            "Synthetic capture did not return all reconstructed events."
+        )
+
+    higher_level_events = [
+        event for event in events if event.get("event_type") != "flow_observed"
+    ]
+    if len(higher_level_events) != 3:
+        raise RuntimeError(
+            "Synthetic capture reconstructed-event separation was unexpected."
+        )
+
+    first_event = higher_level_events[0]
+    event_id = first_event.get("event_id")
+    packet_number = first_event.get("evidence", {}).get(
+        "first_packet_number"
+    )
+
+    if not isinstance(event_id, str) or not isinstance(packet_number, int):
+        raise RuntimeError(
+            "Reconstructed event did not expose packet evidence references."
+        )
+
+    event_response = client.get(
+        f"{api_url}/captures/{capture_id}/events/{event_id}"
+    )
+    _expect_status(event_response, 200, "reconstructed event evidence")
+
+    packet_response = client.get(
+        f"{api_url}/captures/{capture_id}/packets/{packet_number}"
+    )
+    _expect_status(packet_response, 200, "reconstructed packet evidence")
+
+    if packet_response.json().get("packet_number") != packet_number:
+        raise RuntimeError(
+            "Packet evidence endpoint returned the wrong parsed packet."
+        )
+
+    _pass("Reconstruction summary and packet evidence")
 
     unknown = client.get(
         f"{api_url}/captures/release-smoke-missing/devices"

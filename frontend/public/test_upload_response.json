@@ -192,6 +192,264 @@
       ]
     }
   ],
+  "events": [
+    {
+      "attributes": {
+        "duration": 0.25,
+        "forward_packet_count": 1,
+        "packet_count": 2,
+        "payload_evidence_packet_count": 0,
+        "reverse_packet_count": 1,
+        "total_bytes": 149
+      },
+      "category": "flow",
+      "classification_scope": "flow",
+      "confidence": "confirmed",
+      "destination_ip": "192.0.2.53",
+      "destination_port": 53,
+      "directionality": "bidirectional",
+      "end_time": 946684800.25,
+      "event_id": "flow-observed-1f4ddc6dfc2eb126",
+      "event_type": "flow_observed",
+      "evidence": {
+        "first_packet_number": 1,
+        "last_packet_number": 2,
+        "packet_count": 2,
+        "packet_numbers": [
+          1,
+          2
+        ],
+        "payload_packet_numbers": []
+      },
+      "protocol": "DNS-associated",
+      "source_ip": "192.0.2.10",
+      "source_port": 53000,
+      "start_time": 946684800.0,
+      "status": "observed",
+      "summary": "Observed 2 packets in the bidirectional flow 192.0.2.10:53000 \u2194 192.0.2.53:53, classified as DNS-associated.",
+      "title": "DNS-associated flow observed"
+    },
+    {
+      "attributes": {
+        "duration": 0.75,
+        "forward_packet_count": 2,
+        "packet_count": 4,
+        "payload_evidence_packet_count": 0,
+        "reverse_packet_count": 2,
+        "total_bytes": 290
+      },
+      "category": "flow",
+      "classification_scope": "flow",
+      "confidence": "confirmed",
+      "destination_ip": "203.0.113.80",
+      "destination_port": 443,
+      "directionality": "bidirectional",
+      "end_time": 946684801.75,
+      "event_id": "flow-observed-bf8fb490600d3639",
+      "event_type": "flow_observed",
+      "evidence": {
+        "first_packet_number": 3,
+        "last_packet_number": 6,
+        "packet_count": 4,
+        "packet_numbers": [
+          3,
+          4,
+          5,
+          6
+        ],
+        "payload_packet_numbers": []
+      },
+      "protocol": "TLS/HTTPS-associated",
+      "source_ip": "198.51.100.25",
+      "source_port": 49152,
+      "start_time": 946684801.0,
+      "status": "observed",
+      "summary": "Observed 4 packets in the bidirectional flow 198.51.100.25:49152 \u2194 203.0.113.80:443, classified as TLS/HTTPS-associated.",
+      "title": "TLS/HTTPS-associated flow observed"
+    },
+    {
+      "attributes": {
+        "final_ack_packet_number": 5,
+        "handshake_duration": 0.4,
+        "initiator": "198.51.100.25:49152",
+        "responder": "203.0.113.80:443",
+        "syn_ack_packet_number": 4,
+        "syn_packet_number": 3
+      },
+      "category": "transport",
+      "classification_scope": "transaction",
+      "confidence": "confirmed",
+      "destination_ip": "203.0.113.80",
+      "destination_port": 443,
+      "directionality": "bidirectional",
+      "end_time": 946684801.4,
+      "event_id": "tcp-connection-established-13404f6bc4f2e67a",
+      "event_type": "tcp_connection_established",
+      "evidence": {
+        "first_packet_number": 3,
+        "last_packet_number": 5,
+        "packet_count": 3,
+        "packet_numbers": [
+          3,
+          4,
+          5
+        ],
+        "payload_packet_numbers": []
+      },
+      "protocol": "TCP",
+      "source_ip": "198.51.100.25",
+      "source_port": 49152,
+      "start_time": 946684801.0,
+      "status": "matched",
+      "summary": "Reconstructed a TCP three-way handshake from 198.51.100.25:49152 to 203.0.113.80:443 using packets 3, 4, and 5.",
+      "title": "TCP connection established"
+    },
+    {
+      "attributes": {
+        "captured_tcp_payload_bytes": 74,
+        "captured_tcp_payload_packet_count": 2,
+        "fin_packet_numbers": [],
+        "final_ack_packet_number": 5,
+        "first_observed_direction": "198.51.100.25:49152 \u2192 203.0.113.80:443",
+        "flag_counts": {
+          "ack": 3,
+          "fin": 0,
+          "psh": 1,
+          "rst": 0,
+          "syn": 1,
+          "syn_ack": 1
+        },
+        "flow_classification": "TLS/HTTPS-associated",
+        "forward_payload_bytes": 39,
+        "forward_payload_packet_count": 1,
+        "handshake_packet_numbers": [
+          3,
+          4,
+          5
+        ],
+        "handshake_status": "complete",
+        "initiator": "198.51.100.25:49152",
+        "packet_count": 4,
+        "reset_packet_numbers": [],
+        "responder": "203.0.113.80:443",
+        "reverse_payload_bytes": 35,
+        "reverse_payload_packet_count": 1,
+        "session_count_for_flow": 1,
+        "session_index": 1,
+        "session_state": "established_no_termination_observed",
+        "syn_ack_packet_number": 4,
+        "syn_packet_number": 3,
+        "termination_packet_numbers": [],
+        "termination_status": "not_observed"
+      },
+      "category": "transport",
+      "classification_scope": "flow",
+      "confidence": "confirmed",
+      "destination_ip": "203.0.113.80",
+      "destination_port": 443,
+      "directionality": "bidirectional",
+      "end_time": 946684801.75,
+      "event_id": "tcp-session-observed-8021804a489b199c",
+      "event_type": "tcp_session_observed",
+      "evidence": {
+        "first_packet_number": 3,
+        "last_packet_number": 6,
+        "packet_count": 4,
+        "packet_numbers": [
+          3,
+          4,
+          5,
+          6
+        ],
+        "payload_packet_numbers": [
+          5,
+          6
+        ]
+      },
+      "protocol": "TCP",
+      "source_ip": "198.51.100.25",
+      "source_port": 49152,
+      "start_time": 946684801.0,
+      "status": "matched",
+      "summary": "A complete TCP three-way handshake was reconstructed for 198.51.100.25:49152 \u2194 203.0.113.80:443. The session segment contains 4 TCP packets, including 2 payload-carrying packets and 74 captured TCP payload bytes. No TCP termination was observed in this capture.",
+      "title": "TCP session reconstructed"
+    },
+    {
+      "attributes": {
+        "duration": 0.25,
+        "forward_packet_count": 1,
+        "packet_count": 2,
+        "payload_evidence_packet_count": 0,
+        "reverse_packet_count": 1,
+        "total_bytes": 140
+      },
+      "category": "flow",
+      "classification_scope": "flow",
+      "confidence": "confirmed",
+      "destination_ip": "192.0.2.1",
+      "destination_port": null,
+      "directionality": "bidirectional",
+      "end_time": 946684802.45,
+      "event_id": "flow-observed-d006a2a7f071c992",
+      "event_type": "flow_observed",
+      "evidence": {
+        "first_packet_number": 7,
+        "last_packet_number": 8,
+        "packet_count": 2,
+        "packet_numbers": [
+          7,
+          8
+        ],
+        "payload_packet_numbers": []
+      },
+      "protocol": "ICMP",
+      "source_ip": "198.51.100.50",
+      "source_port": null,
+      "start_time": 946684802.2,
+      "status": "observed",
+      "summary": "Observed 2 packets in the bidirectional flow 198.51.100.50 \u2194 192.0.2.1, classified as ICMP.",
+      "title": "ICMP flow observed"
+    },
+    {
+      "attributes": {
+        "identifier": 0,
+        "network_layer": "IPv4",
+        "reply_packet_number": 8,
+        "request_attempt_count": 1,
+        "request_packet_numbers": [
+          7
+        ],
+        "response_time_ms": 250.0,
+        "sequence": 0
+      },
+      "category": "control",
+      "classification_scope": "transaction",
+      "confidence": "confirmed",
+      "destination_ip": "192.0.2.1",
+      "destination_port": null,
+      "directionality": "bidirectional",
+      "end_time": 946684802.45,
+      "event_id": "icmp-echo-matched-b5f60b87bbf7dc3e",
+      "event_type": "icmp_echo_matched",
+      "evidence": {
+        "first_packet_number": 7,
+        "last_packet_number": 8,
+        "packet_count": 2,
+        "packet_numbers": [
+          7,
+          8
+        ],
+        "payload_packet_numbers": []
+      },
+      "protocol": "ICMP",
+      "source_ip": "198.51.100.50",
+      "source_port": null,
+      "start_time": 946684802.2,
+      "status": "matched",
+      "summary": "Matched echo reply packet 8 to 1 request packet(s) with identifier 0 and sequence 0. The reply was observed after 250.0 ms.",
+      "title": "ICMP echo reply matched"
+    }
+  ],
   "filename": "test.pcap",
   "processing": {
     "analysis_ms": 0,
@@ -216,6 +474,24 @@
     "unsupported_by_link_type": {},
     "unsupported_frames": 0,
     "upload_ms": 0
+  },
+  "reconstruction": {
+    "analyzed_packets": 8,
+    "engine_version": "2.8-final-reconstruction-regression",
+    "event_count": 6,
+    "event_type_counts": {
+      "flow_observed": 3,
+      "icmp_echo_matched": 1,
+      "tcp_connection_established": 1,
+      "tcp_session_observed": 1
+    },
+    "evidence_coverage_percent": 100.0,
+    "flow_event_count": 3,
+    "higher_level_event_count": 3,
+    "higher_level_evidence_coverage_percent": 75.0,
+    "higher_level_linked_packets": 6,
+    "linked_packets": 8,
+    "unlinked_packet_numbers": []
   },
   "story": [
     {

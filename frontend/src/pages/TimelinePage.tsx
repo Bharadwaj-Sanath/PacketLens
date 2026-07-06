@@ -13,19 +13,28 @@ import {
 import "./TimelinePage.css";
 
 import PageState from "../components/common/PageState";
+import EventEvidencePanel from "../components/reconstruction/EventEvidencePanel";
+import ReconstructedEventCard from "../components/reconstruction/ReconstructedEventCard";
 import { useCaptureData } from "../hooks/useCaptureData";
-import type { TimelineEvent } from "../types/analysis";
+import type {
+    ReconstructedEvent,
+    TimelineEvent,
+} from "../types/analysis";
 import {
     formatCount,
     formatNumber,
+    formatPercentage,
     formatTimestamp,
 } from "../utils/format";
 import {
     getTimelineEventDescription,
     getTimelineEventTitle,
 } from "../utils/timelinePresentation";
+import {
+    isMeaningfulReconstructedEvent,
+} from "../utils/reconstructionPresentation";
 
-type TimelineMode = "summary" | "raw";
+type TimelineMode = "reconstructed" | "summary" | "raw";
 
 type TimelineWindow = {
     key: string;
@@ -36,6 +45,7 @@ type TimelineWindow = {
 
 const WINDOW_SECONDS = 30;
 const RAW_PAGE_SIZE = 120;
+const RECONSTRUCTED_PAGE_SIZE = 80;
 
 function getRequestedWindowKey(
     requestedWindowStart: number | null
@@ -75,7 +85,12 @@ export default function TimelinePage() {
 }
 
 function TimelinePageContent() {
-    const { analysis, timeline } = useCaptureData();
+    const {
+        analysis,
+        reconstruction,
+        reconstructedEvents,
+        timeline,
+    } = useCaptureData();
 
     const [searchParams] = useSearchParams();
 
@@ -87,6 +102,9 @@ function TimelinePageContent() {
 
     const requestedWindowStartValue =
         searchParams.get("windowStart");
+
+    const requestedEventId =
+        searchParams.get("eventId");
 
     const requestedWindowStart =
         requestedWindowStartValue === null
@@ -106,17 +124,33 @@ function TimelinePageContent() {
     );
 
     const [mode, setMode] =
-        useState<TimelineMode>(
-            requestedWindowStart !== null &&
-                Number.isFinite(
-                    requestedWindowStart
-                )
-                ? "summary"
-                : searchParams.get("mode") ===
-                    "raw"
-                  ? "raw"
-                  : "summary"
-        );
+        useState<TimelineMode>(() => {
+            if (
+                requestedWindowStart !== null &&
+                Number.isFinite(requestedWindowStart)
+            ) {
+                return "summary";
+            }
+
+            if (requestedEventId) {
+                return "reconstructed";
+            }
+
+            const requestedMode = searchParams.get("mode");
+            if (
+                requestedMode === "raw" ||
+                requestedMode === "summary" ||
+                requestedMode === "reconstructed"
+            ) {
+                return requestedMode;
+            }
+
+            return analysis?.events.some(
+                isMeaningfulReconstructedEvent
+            )
+                ? "reconstructed"
+                : "summary";
+        });
 
     const [expandedGroup, setExpandedGroup] =
         useState<string | null>(() =>
@@ -131,6 +165,16 @@ function TimelinePageContent() {
     ] = useState(RAW_PAGE_SIZE);
 
     const [
+        visibleReconstructedEvents,
+        setVisibleReconstructedEvents,
+    ] = useState(RECONSTRUCTED_PAGE_SIZE);
+
+    const [
+        selectedReconstructedEvent,
+        setSelectedReconstructedEvent,
+    ] = useState<ReconstructedEvent | null>(null);
+
+    const [
         selectedRawWindow,
         setSelectedRawWindow,
     ] = useState<TimelineWindow | null>(
@@ -142,19 +186,35 @@ function TimelinePageContent() {
         [timeline.data]
     );
 
+    const reconstructionSummary =
+        reconstruction.data ?? analysis?.reconstruction;
+
+    const allReconstructedEvents = useMemo(
+        () => reconstructedEvents.data ?? [],
+        [reconstructedEvents.data]
+    );
+
+    const meaningfulReconstructedEvents = useMemo(
+        () =>
+            allReconstructedEvents.filter(
+                isMeaningfulReconstructedEvent
+            ),
+        [allReconstructedEvents]
+    );
+
     const protocols = useMemo(
         () =>
             [
-                ...new Set(
-                    events.map(
-                        (event) =>
-                            event.protocol
-                    )
-                ),
+                ...new Set([
+                    ...events.map((event) => event.protocol),
+                    ...meaningfulReconstructedEvents.map(
+                        (event) => event.protocol
+                    ),
+                ]),
             ]
                 .filter(Boolean)
                 .sort(),
-        [events]
+        [events, meaningfulReconstructedEvents]
     );
 
     const firstTimestamp = useMemo(
@@ -221,6 +281,28 @@ function TimelinePageContent() {
         requestedSource,
     ]);
 
+    const filteredReconstructedEvents = useMemo(() => {
+        const normalizedQuery = query.trim().toLowerCase();
+
+        return meaningfulReconstructedEvents.filter((event) => {
+            const searchable = `
+                ${event.title}
+                ${event.summary}
+                ${event.source_ip}
+                ${event.destination_ip}
+                ${event.protocol}
+                ${event.category}
+                ${event.event_type}
+            `.toLowerCase();
+
+            const matchesQuery = searchable.includes(normalizedQuery);
+            const matchesProtocol =
+                protocol === "all" || event.protocol === protocol;
+
+            return matchesQuery && matchesProtocol;
+        });
+    }, [meaningfulReconstructedEvents, protocol, query]);
+
     const groups = useMemo(
         () =>
             buildTimelineWindows(
@@ -270,6 +352,19 @@ function TimelinePageContent() {
         requestedWindowStart,
     ]);
 
+    const requestedReconstructedEvent = useMemo(
+        () =>
+            requestedEventId
+                ? meaningfulReconstructedEvents.find(
+                      (event) => event.event_id === requestedEventId
+                  ) ?? null
+                : null,
+        [meaningfulReconstructedEvents, requestedEventId]
+    );
+
+    const activeReconstructedEvent =
+        selectedReconstructedEvent ?? requestedReconstructedEvent;
+
     const maxGroupEvents = useMemo(
         () =>
             Math.max(
@@ -301,6 +396,10 @@ function TimelinePageContent() {
         setVisibleRawEvents(
             RAW_PAGE_SIZE
         );
+        setVisibleReconstructedEvents(
+            RECONSTRUCTED_PAGE_SIZE
+        );
+        setSelectedReconstructedEvent(null);
     }
 
     function openRawWindow(
@@ -335,12 +434,13 @@ function TimelinePageContent() {
                 </h1>
 
                 <p className="timeline-page__description">
+                    {formatCount(events.length, "packet event")} and{" "}
                     {formatCount(
-                        events.length,
-                        "event"
-                    )}{" "}
-                    grouped into populated 30-second buckets.
-                    Summary mode is the default.
+                        meaningfulReconstructedEvents.length,
+                        "higher-level reconstructed event"
+                    )}. Use reconstructed mode for sessions and transactions,
+                    summary mode for activity density, or raw mode for individual
+                    parsed packet records.
                 </p>
             </header>
 
@@ -370,6 +470,10 @@ function TimelinePageContent() {
                             setVisibleRawEvents(
                                 RAW_PAGE_SIZE
                             );
+                            setVisibleReconstructedEvents(
+                                RECONSTRUCTED_PAGE_SIZE
+                            );
+                            setSelectedReconstructedEvent(null);
                         }}
                         placeholder="Search event, IP, or description"
                         aria-label="Search timeline"
@@ -395,6 +499,10 @@ function TimelinePageContent() {
                         setVisibleRawEvents(
                             RAW_PAGE_SIZE
                         );
+                        setVisibleReconstructedEvents(
+                            RECONSTRUCTED_PAGE_SIZE
+                        );
+                        setSelectedReconstructedEvent(null);
                     }}
                     className="timeline-toolbar__protocol"
                     aria-label="Filter timeline by protocol"
@@ -419,6 +527,13 @@ function TimelinePageContent() {
                     className="timeline-toolbar__modes"
                     aria-label="Timeline display mode"
                 >
+                    <ModeButton
+                        active={mode === "reconstructed"}
+                        onClick={() => changeMode("reconstructed")}
+                    >
+                        Reconstructed
+                    </ModeButton>
+
                     <ModeButton
                         active={
                             mode ===
@@ -448,7 +563,34 @@ function TimelinePageContent() {
                 </div>
             </section>
 
-            {mode === "summary" ? (
+            {mode === "reconstructed" ? (
+                <ReconstructedTimeline
+                    captureId={analysis.capture_id}
+                    events={filteredReconstructedEvents}
+                    higherLevelEventCount={
+                        reconstructionSummary?.higher_level_event_count ?? 0
+                    }
+                    higherLevelLinkedPackets={
+                        reconstructionSummary?.higher_level_linked_packets ?? 0
+                    }
+                    higherLevelCoveragePercent={
+                        reconstructionSummary
+                            ?.higher_level_evidence_coverage_percent ?? 0
+                    }
+                    visibleCount={visibleReconstructedEvents}
+                    selectedEvent={activeReconstructedEvent}
+                    onSelect={setSelectedReconstructedEvent}
+                    onCloseEvidence={() =>
+                        setSelectedReconstructedEvent(null)
+                    }
+                    onLoadMore={() =>
+                        setVisibleReconstructedEvents(
+                            (current) =>
+                                current + RECONSTRUCTED_PAGE_SIZE
+                        )
+                    }
+                />
+            ) : mode === "summary" ? (
                 <SummaryTimeline
                     groups={groups}
                     maxGroupEvents={
@@ -512,13 +654,118 @@ function TimelinePageContent() {
                 />
             )}
 
-            {timeline.isFetching && (
+            {(timeline.isFetching || reconstructedEvents.isFetching) && (
                 <p className="timeline-page__refreshing">
-                    Refreshing full
-                    timeline...
+                    Refreshing full timeline and reconstructed evidence...
                 </p>
             )}
         </div>
+    );
+}
+
+function ReconstructedTimeline({
+    captureId,
+    events,
+    higherLevelEventCount,
+    higherLevelLinkedPackets,
+    higherLevelCoveragePercent,
+    visibleCount,
+    selectedEvent,
+    onSelect,
+    onCloseEvidence,
+    onLoadMore,
+}: {
+    captureId: string | null;
+    events: ReconstructedEvent[];
+    higherLevelEventCount: number;
+    higherLevelLinkedPackets: number;
+    higherLevelCoveragePercent: number;
+    visibleCount: number;
+    selectedEvent: ReconstructedEvent | null;
+    onSelect(event: ReconstructedEvent): void;
+    onCloseEvidence(): void;
+    onLoadMore(): void;
+}) {
+    const visibleEvents = events.slice(0, visibleCount);
+
+    return (
+        <section className="timeline-reconstruction">
+            <div className="timeline-reconstruction__summary">
+                <div>
+                    <span>MATCHING HIGHER-LEVEL EVENTS</span>
+                    <strong>{formatNumber(events.length)}</strong>
+                </div>
+                <div>
+                    <span>TOTAL HIGHER-LEVEL EVENTS</span>
+                    <strong>{formatNumber(higherLevelEventCount)}</strong>
+                </div>
+                <div>
+                    <span>HIGHER-LEVEL LINKED PACKETS</span>
+                    <strong>{formatNumber(higherLevelLinkedPackets)}</strong>
+                </div>
+                <div>
+                    <span>HIGHER-LEVEL PACKET COVERAGE</span>
+                    <strong>
+                        {formatPercentage(higherLevelCoveragePercent)}
+                    </strong>
+                </div>
+            </div>
+
+            {events.length === 0 ? (
+                <div className="timeline-empty-state timeline-reconstruction__empty">
+                    No higher-level reconstructed events match the current
+                    filters. Flow observations and individual packet records
+                    remain available in Summary and Raw events modes.
+                </div>
+            ) : (
+                <div className="timeline-reconstruction__layout">
+                    <div className="timeline-reconstruction__list">
+                        {visibleEvents.map((event) => (
+                            <ReconstructedEventCard
+                                key={event.event_id}
+                                event={event}
+                                selected={
+                                    selectedEvent?.event_id === event.event_id
+                                }
+                                onSelect={onSelect}
+                            />
+                        ))}
+
+                        {visibleEvents.length < events.length && (
+                            <button
+                                type="button"
+                                onClick={onLoadMore}
+                                className="timeline-reconstruction__load-more"
+                            >
+                                Load more reconstructed events
+                            </button>
+                        )}
+                    </div>
+
+                    <div className="timeline-reconstruction__evidence">
+                        {selectedEvent ? (
+                            <EventEvidencePanel
+                                key={selectedEvent.event_id}
+                                captureId={captureId}
+                                event={selectedEvent}
+                                onClose={onCloseEvidence}
+                            />
+                        ) : (
+                            <div className="timeline-reconstruction__placeholder">
+                                <p>EVENT EVIDENCE</p>
+                                <h3>Select a reconstructed event</h3>
+                                <span>
+                                    Inspect its summary, classification scope,
+                                    reconstructed fields, supporting packet
+                                    numbers, payload evidence, and parsed packet
+                                    records.
+                                </span>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
+        </section>
     );
 }
 

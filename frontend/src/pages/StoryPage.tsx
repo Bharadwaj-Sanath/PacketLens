@@ -1,6 +1,7 @@
-import type {
-    ComponentType,
-    ReactNode,
+import {
+    useState,
+    type ComponentType,
+    type ReactNode,
 } from "react";
 import {
     Clock3,
@@ -11,8 +12,13 @@ import {
 import { Link } from "react-router-dom";
 
 import PageState from "../components/common/PageState";
+import EventEvidencePanel from "../components/reconstruction/EventEvidencePanel";
+import ReconstructedEventCard from "../components/reconstruction/ReconstructedEventCard";
 import { useCaptureData } from "../hooks/useCaptureData";
-import type { Conversation } from "../types/analysis";
+import type {
+    Conversation,
+    ReconstructedEvent,
+} from "../types/analysis";
 import {
     formatConversationPair,
     getConversationStatus,
@@ -24,7 +30,12 @@ import {
     formatCount,
     formatDuration,
     formatNumber,
+    formatPercentage,
 } from "../utils/format";
+import {
+    isMeaningfulReconstructedEvent,
+    selectHighlightedEvents,
+} from "../utils/reconstructionPresentation";
 
 import "./StoryPage.css";
 
@@ -46,8 +57,13 @@ export default function StoryPage() {
         analysis,
         devices,
         conversations,
+        reconstruction,
+        reconstructedEvents,
         timeline,
     } = useCaptureData();
+
+    const [selectedEvent, setSelectedEvent] =
+        useState<ReconstructedEvent | null>(null);
 
     if (!analysis) {
         return (
@@ -67,6 +83,21 @@ export default function StoryPage() {
 
     const timelineEvents =
         timeline.data ?? analysis.timeline;
+
+    const reconstructionSummary =
+        reconstruction.data ?? analysis.reconstruction;
+
+    const allReconstructedEvents =
+        reconstructedEvents.data ?? analysis.events;
+
+    const meaningfulEvents = allReconstructedEvents.filter(
+        isMeaningfulReconstructedEvent
+    );
+
+    const highlightedEvents = selectHighlightedEvents(
+        meaningfulEvents,
+        6
+    );
 
     const protocols = Object.entries(
         analysis.analysis.protocol_distribution
@@ -175,8 +206,8 @@ export default function StoryPage() {
                 <p className="story-page__description">
                     A plain-English interpretation
                     generated from capture statistics,
-                    address entities, flows, and timeline
-                    evidence.
+                    address entities, flows, reconstructed
+                    protocol events, and packet evidence.
                 </p>
             </header>
 
@@ -223,6 +254,85 @@ export default function StoryPage() {
                                 Labels ending in “-associated” are
                                 based on port evidence unless payload
                                 confirmation is available.
+                            </p>
+                        )}
+                    </StorySection>
+
+                    <StorySection title="Reconstructed activity">
+                        <p>
+                            The reconstruction engine produced{" "}
+                            {formatCount(
+                                reconstructionSummary.event_count,
+                                "evidence-backed event"
+                            )}, including{" "}
+                            {formatCount(
+                                reconstructionSummary.higher_level_event_count,
+                                "higher-level event"
+                            )}. Higher-level sessions, transactions, and protocol
+                            events linked{" "}
+                            {formatCount(
+                                reconstructionSummary.higher_level_linked_packets,
+                                "analyzed packet"
+                            )}, covering{" "}
+                            {formatPercentage(
+                                reconstructionSummary.higher_level_evidence_coverage_percent
+                            )}{" "}
+                            of analyzed packet records. Separate flow-observation
+                            events keep every analyzed packet traceable even when
+                            no higher-level transaction can be reconstructed.
+                        </p>
+
+                        {highlightedEvents.length > 0 ? (
+                            <>
+                                <div className="story-reconstruction-list">
+                                    {highlightedEvents.map((event) => (
+                                        <ReconstructedEventCard
+                                            key={event.event_id}
+                                            event={event}
+                                            selected={
+                                                selectedEvent?.event_id ===
+                                                event.event_id
+                                            }
+                                            onSelect={setSelectedEvent}
+                                            compact
+                                        />
+                                    ))}
+                                </div>
+
+                                {meaningfulEvents.length >
+                                    highlightedEvents.length && (
+                                    <Link
+                                        to="/timeline?mode=reconstructed"
+                                        className="story-reconstruction-more"
+                                    >
+                                        Open all{" "}
+                                        {formatCount(
+                                            meaningfulEvents.length,
+                                            "reconstructed event"
+                                        )}{" "}
+                                        in Timeline →
+                                    </Link>
+                                )}
+
+                                {selectedEvent && (
+                                    <div className="story-reconstruction-evidence">
+                                        <EventEvidencePanel
+                                            key={selectedEvent.event_id}
+                                            captureId={analysis.capture_id}
+                                            event={selectedEvent}
+                                            onClose={() =>
+                                                setSelectedEvent(null)
+                                            }
+                                        />
+                                    </div>
+                                )}
+                            </>
+                        ) : (
+                            <p className="story-reconstruction-empty">
+                                No higher-level protocol transaction was
+                                reconstructed for this capture. Flow evidence
+                                remains available in the Flows and Timeline
+                                views.
                             </p>
                         )}
                     </StorySection>
@@ -379,6 +489,18 @@ export default function StoryPage() {
                                     : "/timeline"
                             }
                         />
+
+
+                        {meaningfulEvents.length > 0 && (
+                            <EvidenceShortcut
+                                icon={Clock3}
+                                tone="purple"
+                                label="Reconstructed events"
+                                value={formatNumber(meaningfulEvents.length)}
+                                actionLabel="Open reconstructed timeline"
+                                to="/timeline?mode=reconstructed"
+                            />
+                        )}
 
                         <EvidenceShortcut
                             icon={ShieldAlert}
