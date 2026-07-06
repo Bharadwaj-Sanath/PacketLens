@@ -1,13 +1,14 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import re
+import struct
 import tempfile
 from threading import Event
 
 import pytest
 from fastapi.testclient import TestClient
 from scapy.layers.inet import IP, UDP
-from scapy.layers.l2 import Ether
+from scapy.layers.l2 import ARP, Ether
 from scapy.utils import PcapNgWriter, rdpcap, wrpcap
 
 from backend.app.api import main as main_module
@@ -63,15 +64,28 @@ def test_upload_valid_pcap_preserves_response_structure(
     assert re.fullmatch(r"[A-Za-z0-9_-]{32}", payload["capture_id"])
     assert payload["filename"] == "sample.pcap"
     assert payload["analysis"]["total_packets"] > 0
-    assert payload["processing"] == {
-        "is_partial": False,
-        "limit_reason": None,
-        "frames_processed": 8,
-        "supported_ipv4_packets": 8,
-        "unsupported_frames": 0,
-        "max_frames": 25_000,
-        "max_seconds": 15,
-    }
+    processing = payload["processing"]
+    assert processing["is_partial"] is False
+    assert processing["limit_reason"] is None
+    assert processing["frames_processed"] == 8
+    assert processing["analyzed_packets"] == 8
+    assert processing["supported_ipv4_packets"] == 8
+    assert processing["supported_ipv6_packets"] == 0
+    assert processing["supported_arp_packets"] == 0
+    assert processing["unsupported_frames"] == 0
+    assert processing["frame_breakdown"] == {"IPv4": 8}
+    assert processing["unsupported_by_link_type"] == {}
+    assert processing["total_wire_bytes"] == payload["capture_summary"]["total_bytes"]
+    assert processing["capture_start"] is not None
+    assert processing["capture_end"] is not None
+    assert payload["capture_summary"]["analyzed_bytes"] == payload["capture_summary"]["total_bytes"]
+    assert processing["parse_ms"] >= 0
+    assert processing["analysis_ms"] >= 0
+    assert processing["processing_ms"] >= processing["parse_ms"]
+    assert processing["upload_ms"] >= 0
+    assert processing["total_ms"] >= processing["parse_ms"]
+    assert processing["max_frames"] == 25_000
+    assert processing["max_seconds"] == 15
 
 
 def test_upload_accepts_pcapng(
@@ -101,6 +115,70 @@ def test_upload_accepts_pcapng(
 
     assert response.status_code == 200
     assert response.json()["analysis"]["total_packets"] > 0
+
+
+def test_upload_accepts_arp_only_capture(
+    client: TestClient,
+    tmp_path: Path,
+) -> None:
+    capture_path = tmp_path / "arp-only.pcap"
+    wrpcap(
+        str(capture_path),
+        [
+            Ether(dst="ff:ff:ff:ff:ff:ff")
+            / ARP(psrc="192.0.2.1", pdst="192.0.2.10", op=1)
+        ],
+    )
+
+    response = client.post(
+        "/upload",
+        files={
+            "file": (
+                "arp-only.pcap",
+                capture_path.read_bytes(),
+                "application/vnd.tcpdump.pcap",
+            )
+        },
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["analysis"]["protocol_distribution"] == {"ARP": 1}
+    assert payload["processing"]["supported_arp_packets"] == 1
+
+
+def test_upload_accepts_valid_but_unsupported_capture(
+    client: TestClient,
+) -> None:
+    payload = b"\x00" * 16
+    capture = (
+        struct.pack("<IHHIIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 220)
+        + struct.pack("<IIII", 1, 0, len(payload), len(payload))
+        + payload
+    )
+
+    response = client.post(
+        "/upload",
+        files={
+            "file": (
+                "usb.pcap",
+                capture,
+                "application/vnd.tcpdump.pcap",
+            )
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["analysis"]["total_packets"] == 0
+    assert body["capture_summary"]["total_frames"] == 1
+    assert body["capture_summary"]["total_bytes"] == len(payload)
+    assert body["capture_summary"]["analyzed_bytes"] == 0
+    assert body["processing"]["total_wire_bytes"] == len(payload)
+    assert body["processing"]["unsupported_frames"] == 1
+    assert body["processing"]["unsupported_by_link_type"] == {
+        "USB Linux": 1
+    }
 
 
 def test_upload_rejects_invalid_extension(
@@ -139,7 +217,7 @@ def test_upload_rejects_corrupted_capture(
 
     assert response.status_code == 422
     assert response.json()["detail"] == (
-        "Capture file is corrupted or unreadable."
+        "File contents do not match the selected PCAP or PCAPNG file type."
     )
 
 
@@ -428,7 +506,7 @@ def test_capture_header_must_match_extension(
 
     assert response.status_code == 422
     assert response.json()["detail"] == (
-        "Capture file is corrupted or unreadable."
+        "File contents do not match the selected PCAP or PCAPNG file type."
     )
 
 
@@ -448,7 +526,7 @@ def test_capture_header_rejects_truncated_file(
 
     assert response.status_code == 422
     assert response.json()["detail"] == (
-        "Capture file is corrupted or unreadable."
+        "File contents do not match the selected PCAP or PCAPNG file type."
     )
 
 

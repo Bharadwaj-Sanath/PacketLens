@@ -67,11 +67,11 @@ def test_generic_story_omits_only_missing_ports() -> None:
     story = generate_network_story(conversations)
 
     assert story[0].description == (
-        "192.0.2.10 communicated with 198.51.100.20:5353. "
+        "192.0.2.10 sent UDP traffic to 198.51.100.20:5353. "
         "2 packets, 130 bytes."
     )
     assert story[1].description == (
-        "203.0.113.10:4444 communicated with 203.0.113.20. "
+        "203.0.113.10:4444 sent TCP traffic to 203.0.113.20. "
         "3 packets, 240 bytes."
     )
     assert all(":None" not in event.description for event in story)
@@ -107,8 +107,63 @@ def test_named_protocol_story_avoids_unproven_session_claims() -> None:
 
     story = generate_network_story(conversations)
 
-    assert story[0].title == "DNS-Associated Traffic"
+    assert story[0].title == "DNS Traffic"
     assert "queried" not in story[0].description.lower()
-    assert story[1].title == "HTTPS-Associated Traffic"
+    assert story[1].title == "HTTPS Traffic"
     assert "established" not in story[1].description.lower()
     assert "encrypted" not in story[1].description.lower()
+
+
+def test_multicast_story_uses_directional_wording() -> None:
+    conversations = [
+        Conversation(
+            source_ip="192.0.2.10",
+            destination_ip="239.255.255.250",
+            source_port=50000,
+            destination_port=1900,
+            protocol="SSDP-associated",
+            packet_count=4,
+            total_bytes=848,
+            start_time=10.0,
+            end_time=11.0,
+            duration=1.0,
+            forward_packet_count=4,
+            reverse_packet_count=0,
+            directionality="multicast",
+        )
+    ]
+
+    story = generate_network_story(conversations)
+
+    assert story[0].description == (
+        "192.0.2.10:50000 sent traffic associated with SSDP to multicast "
+        "address 239.255.255.250:1900. 4 packets, 848 bytes."
+    )
+
+
+def test_cmp_story_describes_a_flow_classification() -> None:
+    conversations = [
+        Conversation(
+            source_ip="127.0.0.1",
+            destination_ip="127.0.0.1",
+            source_port=59935,
+            destination_port=8080,
+            protocol="CMP over HTTP",
+            packet_count=17,
+            total_bytes=3851,
+            start_time=10.0,
+            end_time=10.1,
+            duration=0.1,
+            forward_packet_count=8,
+            reverse_packet_count=9,
+            directionality="bidirectional",
+        )
+    ]
+
+    story = generate_network_story(conversations)
+
+    assert story[0].title == "CMP over HTTP Flow"
+    assert story[0].description == (
+        "The flow between 127.0.0.1:59935 and 127.0.0.1:8080 was "
+        "classified as CMP over HTTP. It contained 17 packets, 3851 bytes."
+    )

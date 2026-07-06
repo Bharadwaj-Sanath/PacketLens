@@ -1,7 +1,7 @@
 import { NavLink } from "react-router-dom";
 
 import { useAnalysis } from "../../hooks/useAnalysis";
-import { formatDuration, formatNumber } from "../../utils/format";
+import { formatCount, formatDuration } from "../../utils/format";
 import { navigationGroups } from "./navigation";
 
 export default function Sidebar() {
@@ -80,10 +80,10 @@ export default function Sidebar() {
                     </p>
 
                     <p className="sidebar-capture__packets">
-                        {formatNumber(
-                            data.capture_summary.total_packets
-                        )}{" "}
-                        packets
+                        {formatCount(
+                            data.capture_summary.total_packets,
+                            "analyzed packet"
+                        )}
                     </p>
 
                     <p className="sidebar-capture__details">
@@ -91,10 +91,10 @@ export default function Sidebar() {
                             data.capture_summary.capture_duration
                         )}
                         <span>·</span>
-                        {formatNumber(
-                            data.capture_summary.unique_devices
-                        )}{" "}
-                        devices
+                        {formatCount(
+                            data.capture_summary.unique_endpoints,
+                            "endpoint"
+                        )}
                     </p>
                 </section>
             )}

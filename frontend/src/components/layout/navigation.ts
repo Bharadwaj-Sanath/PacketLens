@@ -15,8 +15,8 @@ export const navigationGroups = [
     {
         label: "INVESTIGATE",
         items: [
-            { title: "Devices", path: "/devices", icon: Monitor },
-            { title: "Connections", path: "/connections", icon: Link2 },
+            { title: "Endpoints", path: "/devices", icon: Monitor },
+            { title: "Flows", path: "/connections", icon: Link2 },
             { title: "Timeline", path: "/timeline", icon: Clock3 },
         ],
     },

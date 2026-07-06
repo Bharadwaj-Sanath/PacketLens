@@ -16,6 +16,7 @@ import PageState from "../components/common/PageState";
 import { useCaptureData } from "../hooks/useCaptureData";
 import type { TimelineEvent } from "../types/analysis";
 import {
+    formatCount,
     formatNumber,
     formatTimestamp,
 } from "../utils/format";
@@ -191,7 +192,7 @@ function TimelinePageContent() {
                     protocol;
 
             /*
-             * Conversations are bidirectional.
+             * Flows may be bidirectional, unidirectional, multicast, or broadcast.
              * Include events flowing in either direction.
              */
             const matchesEndpoints =
@@ -334,12 +335,12 @@ function TimelinePageContent() {
                 </h1>
 
                 <p className="timeline-page__description">
-                    {formatNumber(
-                        events.length
+                    {formatCount(
+                        events.length,
+                        "event"
                     )}{" "}
-                    events grouped into meaningful
-                    activity windows. Summary mode is
-                    the default.
+                    grouped into populated 30-second buckets.
+                    Summary mode is the default.
                 </p>
             </header>
 
@@ -540,7 +541,7 @@ function SummaryTimeline({
         <section className="timeline-summary-card">
             {groups.length === 0 ? (
                 <div className="timeline-empty-state">
-                    No timeline windows match
+                    No timeline buckets match
                     the current filters.
                 </div>
             ) : (
@@ -604,12 +605,10 @@ function SummaryTimeline({
 
                                 <div className="timeline-window__count">
                                     <p>
-                                        {formatNumber(
-                                            group
-                                                .events
-                                                .length
-                                        )}{" "}
-                                        events
+                                        {formatCount(
+                                            group.events.length,
+                                            "event"
+                                        )}
                                     </p>
 
                                     <span>
@@ -705,8 +704,8 @@ function RawTimeline({
 
                         <p>
                             Showing raw events
-                            from this activity
-                            window only.
+                            from this 30-second
+                            bucket only.
                         </p>
                     </div>
 
@@ -759,10 +758,10 @@ function RawTimeline({
                         visibleEvents.length
                     )}{" "}
                     of{" "}
-                    {formatNumber(
-                        events.length
-                    )}{" "}
-                    raw events
+                    {formatCount(
+                        events.length,
+                        "raw event"
+                    )}
                 </p>
 
                 {events.length >
@@ -799,7 +798,7 @@ function TimelineWindowInsights({
             <div className="timeline-insights__top">
                 <div className="timeline-insights__summary">
                     <p className="timeline-insights__kicker">
-                        WINDOW SUMMARY
+                        BUCKET SUMMARY
                     </p>
 
                     <h3>
@@ -839,14 +838,14 @@ function TimelineWindowInsights({
                 />
 
                 <InsightMetric
-                    label="ENDPOINTS"
+                    label="ADDRESSES"
                     value={formatNumber(
                         insights.endpointCount
                     )}
                 />
 
                 <InsightMetric
-                    label="PAIRS"
+                    label="IP PAIRS"
                     value={formatNumber(
                         insights
                             .pairs
@@ -891,10 +890,10 @@ function TimelineWindowInsights({
                                         </span>
 
                                         <span>
-                                            {formatNumber(
-                                                protocol.count
-                                            )}{" "}
-                                            events
+                                            {formatCount(
+                                                protocol.count,
+                                                "event"
+                                            )}
                                         </span>
                                     </div>
 
@@ -944,17 +943,18 @@ function TimelineWindowInsights({
                                                 {
                                                     pair.endpointA
                                                 }{" "}
-                                                ↔{" "}
+                                                {pair.arrow}{" "}
                                                 {
                                                     pair.endpointB
                                                 }
                                             </p>
 
                                             <span>
-                                                {formatNumber(
-                                                    pair.count
+                                                {formatCount(
+                                                    pair.count,
+                                                    "event"
                                                 )}{" "}
-                                                events ·{" "}
+                                                ·{" "}
                                                 {pair.protocols.join(
                                                     ", "
                                                 )}
@@ -1276,6 +1276,8 @@ function buildWindowInsights(
             endpointA: string;
             endpointB: string;
             count: number;
+            forwardCount: number;
+            reverseCount: number;
             protocols: Set<string>;
         }
     >();
@@ -1306,19 +1308,38 @@ function buildWindowInsights(
             pairMap.get(key) ?? {
                 key,
 
-                endpointA:
-                    sortedEndpoints[0],
+                // Keep the first observed direction for display. The
+                // canonical key still groups both directions together.
+                endpointA: source,
 
-                endpointB:
-                    sortedEndpoints[1],
+                endpointB: destination,
 
                 count: 0,
+
+                forwardCount: 0,
+
+                reverseCount: 0,
 
                 protocols:
                     new Set<string>(),
             };
 
         current.count += 1;
+
+        if (
+            source === current.endpointA &&
+            destination === current.endpointB
+        ) {
+            current.forwardCount += 1;
+        } else if (
+            source === current.endpointB &&
+            destination === current.endpointA
+        ) {
+            current.reverseCount += 1;
+        } else {
+            // Same-address traffic cannot be disambiguated at IP-pair level.
+            current.forwardCount += 1;
+        }
 
         current.protocols.add(
             event.protocol ||
@@ -1341,6 +1362,12 @@ function buildWindowInsights(
         )
         .map((pair) => ({
             ...pair,
+
+            arrow:
+                pair.endpointA === pair.endpointB ||
+                pair.reverseCount > 0
+                    ? "↔"
+                    : "→",
 
             protocols: [
                 ...pair.protocols,
@@ -1373,22 +1400,35 @@ function buildWindowInsights(
 
     const headline =
         dominantProtocol
-            ? `${dominantProtocol.name} dominated this activity window.`
-            : "Activity was observed in this window.";
+            ? dominantProtocol.name === "CMP over HTTP"
+                ? `${formatCount(
+                      dominantProtocol.count,
+                      "event"
+                  )} in this bucket belonged to a flow classified as CMP over HTTP.`
+                : dominantProtocol.count === events.length
+                  ? `All ${formatNumber(events.length)} events in this bucket were classified as ${dominantProtocol.name}.`
+                  : `${dominantProtocol.name} accounted for ${formatNumber(
+                        dominantProtocol.count
+                    )} of ${formatNumber(events.length)} events in this bucket.`
+            : "Activity was observed in this bucket.";
 
     const description = [
-        `${formatNumber(
-            events.length
-        )} events involved ${formatNumber(
-            endpoints.size
-        )} endpoints across ${formatNumber(
-            pairs.length
-        )} communication pairs.`,
+        `${formatCount(
+            events.length,
+            "event"
+        )} involved ${formatCount(
+            endpoints.size,
+            "address entity",
+            "address entities"
+        )} across ${formatCount(
+            pairs.length,
+            "IP pair"
+        )}.`,
 
         dominantPair
-            ? `The busiest pair was ${dominantPair.endpointA} ↔ ${dominantPair.endpointB}, responsible for ${formatNumber(
+            ? `The busiest pair was ${dominantPair.endpointA} ${dominantPair.arrow} ${dominantPair.endpointB}, responsible for ${formatNumber(
                   dominantPair.count
-              )} events.`
+              )} ${dominantPair.count === 1 ? "event" : "events"}.`
             : "",
     ]
         .filter(Boolean)

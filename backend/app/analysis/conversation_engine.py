@@ -1,3 +1,5 @@
+import ipaddress
+
 from backend.app.models.conversation import Conversation
 from backend.app.models.packet_info import PacketInfo
 
@@ -24,6 +26,48 @@ def _conversation_sort_key(conversation: Conversation) -> tuple:
     )
 
 
+def _endpoint_kind(address: str) -> str:
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return "unicast"
+
+    if ip.is_multicast:
+        return "multicast"
+
+    if isinstance(ip, ipaddress.IPv4Address):
+        if address == "255.255.255.255":
+            return "broadcast"
+        if address.endswith(".255"):
+            return "broadcast-like"
+
+    return "unicast"
+
+
+def _directionality(conversation: Conversation) -> str:
+    destination_kind = _endpoint_kind(conversation.destination_ip)
+
+    if destination_kind in {"multicast", "broadcast", "broadcast-like"}:
+        return destination_kind
+
+    if conversation.reverse_packet_count > 0:
+        return "bidirectional"
+
+    return "unidirectional"
+
+
+def _matches_first_direction(
+    conversation: Conversation,
+    packet: PacketInfo,
+) -> bool:
+    return (
+        packet.source_ip == conversation.source_ip
+        and packet.destination_ip == conversation.destination_ip
+        and packet.source_port == conversation.source_port
+        and packet.destination_port == conversation.destination_port
+    )
+
+
 def build_conversations(
     packets: list[PacketInfo],
 ) -> list[Conversation]:
@@ -44,7 +88,7 @@ def build_conversations(
         )
 
         if key not in conversations:
-            conversations[key] = Conversation(
+            conversation = Conversation(
                 source_ip=packet.source_ip,
                 destination_ip=packet.destination_ip,
                 source_port=packet.source_port,
@@ -55,23 +99,33 @@ def build_conversations(
                 start_time=packet.timestamp,
                 end_time=packet.timestamp,
                 duration=0.0,
+                forward_packet_count=1,
+                reverse_packet_count=0,
             )
+            conversation.directionality = _directionality(conversation)
+            conversations[key] = conversation
+            continue
+
+        conversation = conversations[key]
+        conversation.packet_count += 1
+        conversation.total_bytes += packet.length
+
+        if _matches_first_direction(conversation, packet):
+            conversation.forward_packet_count += 1
         else:
-            conversation = conversations[key]
+            conversation.reverse_packet_count += 1
 
-            conversation.packet_count += 1
-            conversation.total_bytes += packet.length
+        if packet.timestamp < conversation.start_time:
+            conversation.start_time = packet.timestamp
 
-            if packet.timestamp < conversation.start_time:
-                conversation.start_time = packet.timestamp
+        if packet.timestamp > conversation.end_time:
+            conversation.end_time = packet.timestamp
 
-            if packet.timestamp > conversation.end_time:
-                conversation.end_time = packet.timestamp
-
-            conversation.duration = round(
-                conversation.end_time - conversation.start_time,
-                6,
-            )
+        conversation.duration = round(
+            conversation.end_time - conversation.start_time,
+            6,
+        )
+        conversation.directionality = _directionality(conversation)
 
     return sorted(
         conversations.values(),

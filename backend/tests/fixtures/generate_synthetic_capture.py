@@ -5,6 +5,10 @@ import sys
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from scapy.config import conf
+
+conf.ipv6_enabled = False
+
 from scapy.layers.inet import ICMP, IP, TCP, UDP
 from scapy.layers.l2 import Ether
 from scapy.packet import Raw
@@ -123,9 +127,14 @@ def write_backend_sample_response(
     )
     response.raise_for_status()
 
+    payload = response.json()
+    payload["capture_id"] = None
+    for timing_key in ("parse_ms", "analysis_ms", "processing_ms", "upload_ms", "total_ms"):
+        payload["processing"][timing_key] = 0
+
     response_path.parent.mkdir(parents=True, exist_ok=True)
     response_path.write_text(
-        json.dumps(response.json(), indent=2, sort_keys=True) + "\n",
+        json.dumps(payload, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
 

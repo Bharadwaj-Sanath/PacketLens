@@ -10,13 +10,16 @@ import { useCaptureData } from "../hooks/useCaptureData";
 import type { Conversation } from "../types/analysis";
 import {
     explainConversation,
+    formatConversationPair,
     formatEndpoint,
+    getConversationArrow,
     getConversationStatus,
     getFirstObservedDirection,
     type ConversationStatus,
 } from "../utils/captureInsights";
 import {
     formatBytes,
+    formatCount,
     formatDuration,
     formatNumber,
 } from "../utils/format";
@@ -26,7 +29,8 @@ type SortKey = "bytes" | "packets" | "duration" | "protocol";
 type DisplayStatus = ConversationStatus | "Unknown";
 type StatusFilter = "all" | DisplayStatus;
 
-const INITIAL_ROWS = 9;
+const DEFAULT_PAGE_SIZE = 10;
+const ALL_ROWS = 1_000_000;
 
 export default function ConversationsPage() {
     const { analysis, conversations } = useCaptureData();
@@ -51,8 +55,8 @@ export default function ConversationsPage() {
     const [expandedRows, setExpandedRows] =
         useState<Set<string>>(new Set());
 
-    const [visibleRows, setVisibleRows] =
-        useState(INITIAL_ROWS);
+    const [pageSize, setPageSize] =
+        useState(DEFAULT_PAGE_SIZE);
 
     const defaultExpandedSet = useRef(false);
 
@@ -141,14 +145,13 @@ export default function ConversationsPage() {
     if (!analysis) {
         return (
             <PageState title="Upload a capture first">
-                Connections are reconstructed from the
-                latest uploaded PCAP.
+                Flows are reconstructed from the latest uploaded capture.
             </PageState>
         );
     }
 
     function resetRows() {
-        setVisibleRows(INITIAL_ROWS);
+        setPageSize(DEFAULT_PAGE_SIZE);
     }
 
     function toggleRow(key: string) {
@@ -169,15 +172,15 @@ export default function ConversationsPage() {
                 </p>
 
                 <h1 className="connections-page__title">
-                    Connections
+                    Flows
                 </h1>
 
                 <p className="connections-page__description">
-                    {formatNumber(
-                        conversationList.length
-                    )}{" "}
-                    reconstructed bidirectional conversations.
-                    Expand only the rows you need.
+                    {formatCount(
+                        conversationList.length,
+                        "reconstructed flow"
+                    )}. Direction arrows reflect the traffic actually observed.
+                    Expand a row to inspect its evidence.
                 </p>
             </header>
 
@@ -200,11 +203,13 @@ export default function ConversationsPage() {
                 }}
                 sortKey={sortKey}
                 setSortKey={setSortKey}
+                pageSize={pageSize}
+                setPageSize={setPageSize}
             />
 
             <section className="connections-table-card">
                 <div className="connections-table__header">
-                    <span>CONNECTION</span>
+                    <span>FLOW</span>
                     <span>PROTOCOL</span>
                     <span>BYTES</span>
                     <span>PACKETS</span>
@@ -215,12 +220,12 @@ export default function ConversationsPage() {
                 <div className="connections-table__body">
                     {filtered.length === 0 ? (
                         <div className="connections-table__empty">
-                            No connections match the
+                            No flows match the
                             current filters.
                         </div>
                     ) : (
                         filtered
-                            .slice(0, visibleRows)
+                            .slice(0, pageSize)
                             .map((conversation) => {
                                 const key =
                                     getConversationKey(
@@ -253,35 +258,22 @@ export default function ConversationsPage() {
                     Showing{" "}
                     {formatNumber(
                         Math.min(
-                            visibleRows,
+                            pageSize,
                             filtered.length
                         )
                     )}{" "}
                     of{" "}
-                    {formatNumber(filtered.length)}{" "}
-                    connections
+                    {formatCount(
+                        filtered.length,
+                        "flow"
+                    )}
                 </p>
 
-                {filtered.length > visibleRows && (
-                    <button
-                        type="button"
-                        onClick={() =>
-                            setVisibleRows(
-                                (current) =>
-                                    current +
-                                    INITIAL_ROWS
-                            )
-                        }
-                        className="connections-page__load-button"
-                    >
-                        Load more
-                    </button>
-                )}
             </footer>
 
             {conversations.isFetching && (
                 <p className="connections-page__refreshing">
-                    Refreshing full conversations...
+                    Refreshing full flows...
                 </p>
             )}
         </div>
@@ -298,6 +290,8 @@ function ConnectionsToolbar({
     setStatusFilter,
     sortKey,
     setSortKey,
+    pageSize,
+    setPageSize,
 }: {
     query: string;
     setQuery(value: string): void;
@@ -312,6 +306,9 @@ function ConnectionsToolbar({
 
     sortKey: SortKey;
     setSortKey(value: SortKey): void;
+
+    pageSize: number;
+    setPageSize(value: number): void;
 }) {
     return (
         <div className="connections-toolbar">
@@ -329,7 +326,7 @@ function ConnectionsToolbar({
                         )
                     }
                     placeholder="Search IP, port, or protocol"
-                    aria-label="Search connections"
+                    aria-label="Search flows"
                 />
             </label>
 
@@ -372,16 +369,16 @@ function ConnectionsToolbar({
                     All status
                 </option>
 
-                <option value="Routine">
-                    Routine
+                <option value="No rule triggered">
+                    No rule triggered
                 </option>
 
                 <option value="Review">
                     Review
                 </option>
 
-                <option value="High volume">
-                    High volume
+                <option value="High packet count">
+                    High packet count
                 </option>
 
                 <option value="Unknown">
@@ -398,7 +395,7 @@ function ConnectionsToolbar({
                     )
                 }
                 className="connections-toolbar__control"
-                aria-label="Sort connections"
+                aria-label="Sort flows"
             >
                 <option value="bytes">
                     Sort by bytes
@@ -415,6 +412,20 @@ function ConnectionsToolbar({
                 <option value="protocol">
                     Sort by protocol
                 </option>
+            </select>
+
+            <select
+                value={pageSize}
+                onChange={(event) =>
+                    setPageSize(Number(event.target.value))
+                }
+                className="connections-toolbar__control"
+                aria-label="Flows per page"
+            >
+                <option value={10}>Show 10</option>
+                <option value={25}>Show 25</option>
+                <option value={50}>Show 50</option>
+                <option value={ALL_ROWS}>Show all</option>
             </select>
         </div>
     );
@@ -470,7 +481,7 @@ function ConnectionRow({
                     </span>
 
                     <span className="connection-row__arrow">
-                        →
+                        {getConversationArrow(conversation)}
                     </span>
 
                     <span className="connection-row__destination">
@@ -488,10 +499,10 @@ function ConnectionRow({
                             conversation.total_bytes
                         )}{" "}
                         ·{" "}
-                        {formatNumber(
-                            conversation.packet_count
-                        )}{" "}
-                        packets
+                        {formatCount(
+                            conversation.packet_count,
+                            "packet"
+                        )}
                     </span>
                 </div>
 
@@ -537,15 +548,21 @@ function ConnectionRow({
                                 value={firstObservedDirection}
                             />
 
+                            {(conversation.source_port !== null ||
+                                conversation.destination_port !== null) && (
+                                <Detail
+                                    label="Socket pair"
+                                    value={formatConversationPair(conversation)}
+                                />
+                            )}
+
                             <Detail
-                                label="Ports"
-                                value={`${
-                                    conversation.source_port ??
-                                    "n/a"
-                                } → ${
-                                    conversation.destination_port ??
-                                    "n/a"
-                                }`}
+                                label="Direction observed"
+                                value={`${conversation.directionality} · ${formatNumber(
+                                    conversation.forward_packet_count
+                                )} forward / ${formatNumber(
+                                    conversation.reverse_packet_count
+                                )} reverse`}
                             />
 
                             <Detail
@@ -606,10 +623,10 @@ function buildConnectionExplanation(
     conversation: Conversation,
     status: DisplayStatus
 ) {
-    if (status === "High volume") {
+    if (status === "High packet count") {
         return `${explainConversation(
             conversation
-        )} Marked high volume because the conversation contains at least 1,000 packets. This is a volume label, not a security verdict.`;
+        )} The flow met the current threshold of 1,000 packets. This is an informational packet-count threshold, not a security verdict.`;
     }
 
     if (status === "Review") {
@@ -670,9 +687,9 @@ function parseStatusFilter(
     value: string | null
 ): StatusFilter {
     if (
-        value === "Routine" ||
+        value === "No rule triggered" ||
         value === "Review" ||
-        value === "High volume" ||
+        value === "High packet count" ||
         value === "Unknown"
     ) {
         return value;

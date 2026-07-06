@@ -7,9 +7,13 @@ export interface Analysis {
 
 export interface CaptureSummary {
     total_packets: number;
+    total_frames: number;
+    unsupported_frames: number;
     total_bytes: number;
+    analyzed_bytes: number;
     capture_duration: number;
     packets_per_second: number;
+    unique_endpoints: number;
     unique_devices: number;
     unique_ports: number;
     average_packet_size: number;
@@ -19,12 +23,15 @@ export interface CaptureSummary {
 
 export interface Device {
     ip_address: string;
+    endpoint_kind: string;
 
     packets_sent: number;
     packets_received: number;
+    packets_observed: number;
 
     bytes_sent: number;
     bytes_received: number;
+    bytes_observed: number;
 
     protocols: string[];
     ports: number[];
@@ -49,6 +56,15 @@ export interface Conversation {
     end_time: number;
 
     duration: number;
+
+    forward_packet_count: number;
+    reverse_packet_count: number;
+    directionality:
+        | "bidirectional"
+        | "unidirectional"
+        | "multicast"
+        | "broadcast"
+        | "broadcast-like";
 }
 
 export interface StoryEvent {
@@ -68,8 +84,21 @@ export interface ProcessingMetadata {
     is_partial: boolean;
     limit_reason: "frame_limit" | "time_limit" | null;
     frames_processed: number;
+    analyzed_packets: number;
     supported_ipv4_packets: number;
+    supported_ipv6_packets: number;
+    supported_arp_packets: number;
     unsupported_frames: number;
+    frame_breakdown: Record<string, number>;
+    unsupported_by_link_type: Record<string, number>;
+    total_wire_bytes: number;
+    capture_start: number | null;
+    capture_end: number | null;
+    parse_ms: number;
+    analysis_ms: number;
+    processing_ms: number;
+    upload_ms: number;
+    total_ms: number;
     max_frames: number;
     max_seconds: number;
 }

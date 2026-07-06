@@ -1,10 +1,9 @@
 {
-  "capture_id": null,
   "analysis": {
     "protocol_distribution": {
-      "DNS": 2,
-      "HTTPS": 4,
-      "ICMP": 2
+      "DNS-associated": 2,
+      "ICMP": 2,
+      "TLS/HTTPS-associated": 4
     },
     "top_destination_ips": {
       "192.0.2.1": 1,
@@ -24,25 +23,33 @@
     },
     "total_packets": 8
   },
+  "capture_id": null,
   "capture_summary": {
+    "analyzed_bytes": 579,
     "average_packet_size": 72.38,
     "capture_duration": 2.45,
     "largest_packet": 93,
     "packets_per_second": 3.27,
     "smallest_packet": 54,
-    "total_packets": 8,
     "total_bytes": 579,
+    "total_frames": 8,
+    "total_packets": 8,
     "unique_devices": 6,
-    "unique_ports": 4
+    "unique_endpoints": 6,
+    "unique_ports": 4,
+    "unsupported_frames": 0
   },
   "conversations": [
     {
       "destination_ip": "192.0.2.53",
       "destination_port": 53,
+      "directionality": "bidirectional",
       "duration": 0.25,
       "end_time": 946684800.25,
+      "forward_packet_count": 1,
       "packet_count": 2,
-      "protocol": "DNS",
+      "protocol": "DNS-associated",
+      "reverse_packet_count": 1,
       "source_ip": "192.0.2.10",
       "source_port": 53000,
       "start_time": 946684800.0,
@@ -51,10 +58,13 @@
     {
       "destination_ip": "203.0.113.80",
       "destination_port": 443,
+      "directionality": "bidirectional",
       "duration": 0.75,
       "end_time": 946684801.75,
+      "forward_packet_count": 2,
       "packet_count": 4,
-      "protocol": "HTTPS",
+      "protocol": "TLS/HTTPS-associated",
+      "reverse_packet_count": 2,
       "source_ip": "198.51.100.25",
       "source_port": 49152,
       "start_time": 946684801.0,
@@ -63,10 +73,13 @@
     {
       "destination_ip": "192.0.2.1",
       "destination_port": null,
+      "directionality": "bidirectional",
       "duration": 0.25,
       "end_time": 946684802.45,
+      "forward_packet_count": 1,
       "packet_count": 2,
       "protocol": "ICMP",
+      "reverse_packet_count": 1,
       "source_ip": "198.51.100.50",
       "source_port": null,
       "start_time": 946684802.2,
@@ -75,71 +88,86 @@
   ],
   "devices": [
     {
+      "bytes_observed": 290,
       "bytes_received": 143,
       "bytes_sent": 147,
+      "endpoint_kind": "documentation",
       "first_seen": 946684801.0,
       "ip_address": "198.51.100.25",
       "last_seen": 946684801.75,
+      "packets_observed": 4,
       "packets_received": 2,
       "packets_sent": 2,
       "ports": [
         49152
       ],
       "protocols": [
-        "HTTPS"
+        "TLS/HTTPS-associated"
       ]
     },
     {
+      "bytes_observed": 290,
       "bytes_received": 147,
       "bytes_sent": 143,
+      "endpoint_kind": "documentation",
       "first_seen": 946684801.0,
       "ip_address": "203.0.113.80",
       "last_seen": 946684801.75,
+      "packets_observed": 4,
       "packets_received": 2,
       "packets_sent": 2,
       "ports": [
         443
       ],
       "protocols": [
-        "HTTPS"
+        "TLS/HTTPS-associated"
       ]
     },
     {
+      "bytes_observed": 149,
       "bytes_received": 75,
       "bytes_sent": 74,
+      "endpoint_kind": "documentation",
       "first_seen": 946684800.0,
       "ip_address": "192.0.2.10",
       "last_seen": 946684800.25,
+      "packets_observed": 2,
       "packets_received": 1,
       "packets_sent": 1,
       "ports": [
         53000
       ],
       "protocols": [
-        "DNS"
+        "DNS-associated"
       ]
     },
     {
+      "bytes_observed": 149,
       "bytes_received": 74,
       "bytes_sent": 75,
+      "endpoint_kind": "documentation",
       "first_seen": 946684800.0,
       "ip_address": "192.0.2.53",
       "last_seen": 946684800.25,
+      "packets_observed": 2,
       "packets_received": 1,
       "packets_sent": 1,
       "ports": [
         53
       ],
       "protocols": [
-        "DNS"
+        "DNS-associated"
       ]
     },
     {
+      "bytes_observed": 140,
       "bytes_received": 70,
       "bytes_sent": 70,
+      "endpoint_kind": "documentation",
       "first_seen": 946684802.2,
       "ip_address": "192.0.2.1",
       "last_seen": 946684802.45,
+      "packets_observed": 2,
       "packets_received": 1,
       "packets_sent": 1,
       "ports": [],
@@ -148,11 +176,14 @@
       ]
     },
     {
+      "bytes_observed": 140,
       "bytes_received": 70,
       "bytes_sent": 70,
+      "endpoint_kind": "documentation",
       "first_seen": 946684802.2,
       "ip_address": "198.51.100.50",
       "last_seen": 946684802.45,
+      "packets_observed": 2,
       "packets_received": 1,
       "packets_sent": 1,
       "ports": [],
@@ -162,19 +193,43 @@
     }
   ],
   "filename": "test.pcap",
+  "processing": {
+    "analysis_ms": 0,
+    "analyzed_packets": 8,
+    "capture_end": 946684802.45,
+    "capture_start": 946684800.0,
+    "frame_breakdown": {
+      "IPv4": 8
+    },
+    "frames_processed": 8,
+    "is_partial": false,
+    "limit_reason": null,
+    "max_frames": 25000,
+    "max_seconds": 15,
+    "parse_ms": 0,
+    "processing_ms": 0,
+    "supported_arp_packets": 0,
+    "supported_ipv4_packets": 8,
+    "supported_ipv6_packets": 0,
+    "total_ms": 0,
+    "total_wire_bytes": 579,
+    "unsupported_by_link_type": {},
+    "unsupported_frames": 0,
+    "upload_ms": 0
+  },
   "story": [
     {
-      "description": "192.0.2.10 and 192.0.2.53 exchanged traffic associated with DNS. 2 packets, 149 bytes.",
+      "description": "192.0.2.10:53000 and 192.0.2.53:53 exchanged traffic associated with DNS. 2 packets, 149 bytes.",
       "order": 1,
       "title": "DNS-Associated Traffic"
     },
     {
-      "description": "198.51.100.25 and 203.0.113.80 exchanged traffic associated with HTTPS. 4 packets, 290 bytes.",
+      "description": "198.51.100.25:49152 and 203.0.113.80:443 exchanged traffic associated with TLS/HTTPS. 4 packets, 290 bytes.",
       "order": 2,
-      "title": "HTTPS-Associated Traffic"
+      "title": "TLS/HTTPS-Associated Traffic"
     },
     {
-      "description": "ICMP packets exchanged between 198.51.100.50 and 192.0.2.1.",
+      "description": "198.51.100.50 and 192.0.2.1 exchanged ICMP traffic. 2 packets, 140 bytes.",
       "order": 3,
       "title": "ICMP Traffic"
     }
@@ -182,37 +237,37 @@
   "timeline": [
     {
       "destination_ip": "192.0.2.53",
-      "protocol": "DNS",
+      "protocol": "DNS-associated",
       "source_ip": "192.0.2.10",
       "timestamp": 946684800.0
     },
     {
       "destination_ip": "192.0.2.10",
-      "protocol": "DNS",
+      "protocol": "DNS-associated",
       "source_ip": "192.0.2.53",
       "timestamp": 946684800.25
     },
     {
       "destination_ip": "203.0.113.80",
-      "protocol": "HTTPS",
+      "protocol": "TLS/HTTPS-associated",
       "source_ip": "198.51.100.25",
       "timestamp": 946684801.0
     },
     {
       "destination_ip": "198.51.100.25",
-      "protocol": "HTTPS",
+      "protocol": "TLS/HTTPS-associated",
       "source_ip": "203.0.113.80",
       "timestamp": 946684801.15
     },
     {
       "destination_ip": "203.0.113.80",
-      "protocol": "HTTPS",
+      "protocol": "TLS/HTTPS-associated",
       "source_ip": "198.51.100.25",
       "timestamp": 946684801.4
     },
     {
       "destination_ip": "198.51.100.25",
-      "protocol": "HTTPS",
+      "protocol": "TLS/HTTPS-associated",
       "source_ip": "203.0.113.80",
       "timestamp": 946684801.75
     },
@@ -228,14 +283,5 @@
       "source_ip": "192.0.2.1",
       "timestamp": 946684802.45
     }
-  ],
-  "processing": {
-    "is_partial": false,
-    "limit_reason": null,
-    "frames_processed": 8,
-    "supported_ipv4_packets": 8,
-    "unsupported_frames": 0,
-    "max_frames": 25000,
-    "max_seconds": 15
-  }
+  ]
 }

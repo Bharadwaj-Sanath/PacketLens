@@ -1,4 +1,4 @@
-const BYTE_UNITS = ["B", "KB", "MB", "GB"];
+const BYTE_UNITS = ["B", "KiB", "MiB", "GiB"];
 
 export function formatBytes(bytes: number): string {
     if (!Number.isFinite(bytes) || bytes <= 0) {
@@ -44,4 +44,24 @@ export function formatTimestamp(timestamp: number): string {
 
 export function formatNumber(value: number): string {
     return Number.isFinite(value) ? value.toLocaleString() : "0";
+}
+
+export function formatCount(
+    value: number,
+    singular: string,
+    plural = `${singular}s`
+): string {
+    return `${formatNumber(value)} ${value === 1 ? singular : plural}`;
+}
+
+export function formatPercentage(value: number): string {
+    if (!Number.isFinite(value) || value <= 0) {
+        return "0%";
+    }
+
+    if (value < 0.1) {
+        return "<0.1%";
+    }
+
+    return `${value.toFixed(value >= 10 ? 0 : 1)}%`;
 }

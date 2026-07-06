@@ -4,52 +4,53 @@ import type {
     TimelineEvent,
     UploadResponse,
 } from "../types/analysis";
-import { formatBytes, formatDuration, formatNumber } from "./format";
+import {
+    formatBytes,
+    formatCount,
+    formatDuration,
+    formatNumber,
+} from "./format";
 import {
     getTimelineEventDescription,
     getTimelineEventTitle,
 } from "./timelinePresentation";
 
 const ATTENTION_PROTOCOLS = new Set([
-    "TELNET",
-    "FTP",
-    "FTP-DATA",
-    "SMB",
-    "RDP",
-    "VNC",
+    "TELNET-associated",
+    "FTP-associated",
+    "FTP-DATA-associated",
+    "SMB-associated",
+    "RDP-associated",
+    "VNC-associated",
     "Unknown",
 ]);
 
 export type ConversationStatus =
-    | "Routine"
+    | "No rule triggered"
     | "Review"
-    | "High volume";
+    | "High packet count";
 
-function formatProtocolAssociation(protocol: string): string {
+function protocolPhrase(protocol: string): string {
     const normalized = protocol || "Unknown";
 
-    if (["TCP", "UDP", "IP", "ICMP"].includes(normalized)) {
-        return normalized;
+    if (normalized.endsWith("-associated")) {
+        return `traffic associated with ${normalized.slice(0, -"-associated".length)}`;
     }
 
-    return `${normalized}-associated`;
+    if (normalized === "CMP over HTTP") {
+        return "CMP carried over HTTP";
+    }
+
+    return `${normalized} traffic`;
 }
 
 export function explainConversation(conversation: Conversation): string {
-    const source = formatEndpoint(
-        conversation.source_ip,
-        conversation.source_port
-    );
-    const destination = formatEndpoint(
-        conversation.destination_ip,
-        conversation.destination_port
-    );
-
-    return `${formatProtocolAssociation(
-        conversation.protocol
-    )} traffic was observed between ${source} and ${destination}, totaling ${formatNumber(
-        conversation.packet_count
-    )} packets and ${formatBytes(
+    return `${protocolPhrase(conversation.protocol)} was observed in the ${conversation.directionality} flow ${formatConversationPair(
+        conversation
+    )}, totaling ${formatCount(
+        conversation.packet_count,
+        "packet"
+    )} and ${formatBytes(
         conversation.total_bytes
     )} across ${formatDuration(conversation.duration)}.`;
 }
@@ -62,10 +63,28 @@ export function getConversationStatus(
     }
 
     if (conversation.packet_count >= 1000) {
-        return "High volume";
+        return "High packet count";
     }
 
-    return "Routine";
+    return "No rule triggered";
+}
+
+export function getConversationArrow(
+    conversation: Conversation
+): "↔" | "→" {
+    return conversation.directionality === "bidirectional" ? "↔" : "→";
+}
+
+export function formatConversationPair(
+    conversation: Conversation
+): string {
+    return `${formatEndpoint(
+        conversation.source_ip,
+        conversation.source_port
+    )} ${getConversationArrow(conversation)} ${formatEndpoint(
+        conversation.destination_ip,
+        conversation.destination_port
+    )}`;
 }
 
 export function getFirstObservedDirection(
@@ -81,7 +100,27 @@ export function getFirstObservedDirection(
 }
 
 export function formatEndpoint(ip: string, port: number | null): string {
-    return port === null ? ip : `${ip}:${port}`;
+    if (port === null) {
+        return ip;
+    }
+
+    return ip.includes(":") ? `[${ip}]:${port}` : `${ip}:${port}`;
+}
+
+export function getMostActiveDevices(devices: Device[]): Device[] {
+    if (devices.length === 0) {
+        return [];
+    }
+
+    const highestPacketCount = Math.max(
+        ...devices.map((device) => device.packets_observed)
+    );
+
+    return devices
+        .filter(
+            (device) => device.packets_observed === highestPacketCount
+        )
+        .sort((a, b) => a.ip_address.localeCompare(b.ip_address));
 }
 
 export type TimelineGroup = {
@@ -148,7 +187,7 @@ export function buildNetworkNarrative({
         analysis.analysis.protocol_distribution
     ).sort((a, b) => b[1] - a[1]);
     const topProtocol = protocols[0];
-    const topDevice = devices[0];
+    const topDevices = getMostActiveDevices(devices);
     const largestConversation = [...conversations].sort(
         (a, b) => b.total_bytes - a.total_bytes
     )[0];
@@ -158,52 +197,84 @@ export function buildNetworkNarrative({
     const notableProtocols = protocols
         .filter(([protocol]) => ATTENTION_PROTOCOLS.has(protocol))
         .map(([protocol]) => protocol);
+    const unsupportedFrames = analysis.processing.unsupported_frames;
 
     const paragraphs = [
-        `PacketLens reviewed ${formatNumber(
-            analysis.capture_summary.total_packets
-        )} packets from ${formatNumber(
-            analysis.capture_summary.unique_devices
-        )} devices over ${formatDuration(
+        `PacketLens read ${formatCount(
+            analysis.capture_summary.total_frames,
+            "frame"
+        )} and produced analysis records for ${formatCount(
+            analysis.capture_summary.total_packets,
+            "network packet"
+        )}, identifying ${formatCount(
+            analysis.capture_summary.unique_endpoints,
+            "address entity"
+        )} over ${formatDuration(
             analysis.capture_summary.capture_duration
-        )}. The capture shows ${formatNumber(
-            conversations.length
-        )} reconstructed conversations across ${formatNumber(
-            protocols.length
-        )} port-associated or transport labels.`,
+        )}. The analyzed subset contains ${formatCount(
+            conversations.length,
+            "reconstructed flow"
+        )} across ${formatCount(
+            protocols.length,
+            "primary traffic classification"
+        )}.`,
     ];
 
-    if (topProtocol) {
+    if (unsupportedFrames > 0) {
         paragraphs.push(
-            `${topProtocol[0]} was the dominant label with ${formatNumber(
-                topProtocol[1]
-            )} packets, which shaped most of the observed traffic.`
+            `Analysis coverage is incomplete: ${formatNumber(
+                unsupportedFrames
+            )} of ${formatNumber(
+                analysis.capture_summary.total_frames
+            )} frames were preserved in capture totals but were not decoded into endpoint, flow, classification, or timeline records.`
         );
     }
 
-    if (topDevice) {
+    if (topProtocol) {
         paragraphs.push(
-            `${topDevice.ip_address} was the most active observed endpoint, sending and receiving ${formatNumber(
-                topDevice.packets_sent + topDevice.packets_received
-            )} packets and ${formatBytes(
-                topDevice.bytes_sent + topDevice.bytes_received
-            )} of endpoint activity.`
+            topProtocol[0] === "CMP over HTTP"
+                ? `${formatCount(
+                      topProtocol[1],
+                      "analyzed packet"
+                  )} belonged to a flow classified as CMP over HTTP. Payload confirmation remains packet-specific.`
+                : `${topProtocol[0]} accounted for ${formatCount(
+                      topProtocol[1],
+                      "analyzed packet"
+                  )}. This is a primary classification; labels ending in “-associated” are based on transport-aware port evidence unless payload confirmation is available.`
+        );
+    }
+
+    if (topDevices.length === 1) {
+        const topDevice = topDevices[0];
+        paragraphs.push(
+            `${topDevice.ip_address} was the most active analyzed address, appearing in ${formatCount(
+                topDevice.packets_observed,
+                "packet"
+            )}. Endpoint-associated totals overlap and should not be summed across addresses.`
+        );
+    } else if (topDevices.length > 1) {
+        paragraphs.push(
+            `${topDevices
+                .slice(0, 3)
+                .map((device) => device.ip_address)
+                .join(", ")} were tied as the most active analyzed addresses, each appearing in ${formatCount(
+                topDevices[0].packets_observed,
+                "packet"
+            )}.`
         );
     }
 
     if (largestConversation) {
         paragraphs.push(
-            `The largest observed conversation was between ${formatEndpoint(
-                largestConversation.source_ip,
-                largestConversation.source_port
-            )} and ${formatEndpoint(
-                largestConversation.destination_ip,
-                largestConversation.destination_port
+            `${
+                conversations.length === 1
+                    ? "The only observed flow was"
+                    : "The largest analyzed flow was"
+            } ${formatConversationPair(
+                largestConversation
             )}, totaling ${formatBytes(
                 largestConversation.total_bytes
-            )} of ${formatProtocolAssociation(
-                largestConversation.protocol
-            )} traffic.`
+            )} of ${protocolPhrase(largestConversation.protocol)}.`
         );
     }
 
@@ -213,7 +284,7 @@ export function buildNetworkNarrative({
                 firstEvent
             )}: ${getTimelineEventDescription(
                 firstEvent
-            )}. Later events continue chronologically so the capture can be reviewed as a sequence rather than a packet dump.`
+            )}. Timeline entries cover analyzed frames only.`
         );
     }
 
@@ -221,8 +292,8 @@ export function buildNetworkNarrative({
         notableProtocols.length > 0
             ? `Configured review labels were observed: ${notableProtocols.join(
                   ", "
-              )}. Port association alone does not prove the named application protocol or malicious activity.`
-            : "No configured review labels were prominent in the port-associated and transport distribution."
+              )}. A review label is not proof of the named application protocol or malicious activity.`
+            : "No configured security-pattern rule triggered in the analyzed frames. Informational observations such as partial coverage or high packet counts are reported separately."
     );
 
     return paragraphs;

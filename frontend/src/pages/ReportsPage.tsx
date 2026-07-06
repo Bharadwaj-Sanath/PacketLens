@@ -16,14 +16,17 @@ import type {
 } from "../types/analysis";
 import {
     explainConversation,
+    formatConversationPair,
     getConversationStatus,
+    getMostActiveDevices,
 } from "../utils/captureInsights";
 import {
     buildDashboardAssessment,
-    type DashboardAssessment,
+    type ReviewObservation,
 } from "../utils/dashboardInsights";
 import {
     formatBytes,
+    formatCount,
     formatDuration,
     formatNumber,
 } from "../utils/format";
@@ -34,9 +37,6 @@ type ReportFinding = {
     title: string;
     detail: string;
 };
-
-type RiskContribution =
-    DashboardAssessment["riskContributions"][number];
 
 export default function ReportsPage() {
     const {
@@ -91,10 +91,7 @@ export default function ReportsPage() {
     const dominantProtocol =
         protocols[0];
 
-    const mostActiveDevice =
-        findMostActiveDevice(
-            deviceList
-        );
+    const mostActiveDevices = getMostActiveDevices(deviceList);
 
     const largestConversation =
         findLargestConversation(
@@ -110,16 +107,14 @@ export default function ReportsPage() {
     const findings =
         buildReportFindings({
             dominantProtocol,
-            mostActiveDevice,
+            mostActiveDevices,
             largestConversation,
+            conversationList,
             unknownPackets,
+            unsupportedFrames: analysis.processing.unsupported_frames,
         });
 
-    const displayedRiskContributions =
-        buildDisplayedRiskContributions(
-            assessment,
-            unknownPackets
-        );
+    const displayedObservations = assessment.observations;
 
     const report = {
         filename:
@@ -128,17 +123,8 @@ export default function ReportsPage() {
         generated_at:
             generatedAt.toISOString(),
 
-        verdict:
-            assessment.verdict,
-
-        risk_score:
-            assessment.riskScore,
-
-        risk_label:
-            assessment.riskLabel,
-
-        risk_contributions:
-            assessment.riskContributions,
+        analysis_status: assessment.verdict,
+        observations: assessment.observations,
 
         capture_summary:
             analysis.capture_summary,
@@ -149,7 +135,7 @@ export default function ReportsPage() {
 
         findings,
 
-        top_devices: [
+        top_endpoints: [
             ...deviceList,
         ]
             .sort(
@@ -157,7 +143,7 @@ export default function ReportsPage() {
             )
             .slice(0, 10),
 
-        top_conversations: [
+        top_flows: [
             ...conversationList,
         ]
             .sort(
@@ -289,15 +275,7 @@ export default function ReportsPage() {
                         </h2>
 
                         <p>
-                            Verdict:{" "}
-                            {
-                                assessment.verdict
-                            }{" "}
-                            · Risk{" "}
-                            {
-                                assessment.riskScore
-                            }
-                            /100
+                            Analysis status: {assessment.verdict}
                         </p>
                     </div>
 
@@ -309,50 +287,54 @@ export default function ReportsPage() {
 
                 <ReportSection title="Executive Summary">
                     <p>
-                        PacketLens reviewed{" "}
-                        {formatNumber(
-                            analysis
-                                .capture_summary
-                                .total_packets
+                        PacketLens read{" "}
+                        {formatCount(
+                            analysis.capture_summary.total_frames,
+                            "frame"
                         )}{" "}
-                        packets from{" "}
-                        {formatNumber(
-                            deviceList.length
+                        and analyzed{" "}
+                        {formatCount(
+                            analysis.capture_summary.total_packets,
+                            "network packet"
                         )}{" "}
-                        devices over{" "}
+                        involving{" "}
+                        {formatCount(
+                            deviceList.length,
+                            "address entity",
+                            "address entities"
+                        )}{" "}
+                        over{" "}
                         {formatDuration(
                             analysis
                                 .capture_summary
                                 .capture_duration
                         )}
                         . The capture includes{" "}
-                        {formatNumber(
-                            conversationList.length
+                        {formatCount(
+                            conversationList.length,
+                            "reconstructed flow"
                         )}{" "}
-                        reconstructed conversations
                         and{" "}
-                        {formatNumber(
-                            protocols.length
-                        )}{" "}
-                        port-associated or transport labels.
+                        {formatCount(
+                            protocols.length,
+                            "primary traffic classification"
+                        )}.
                     </p>
 
                     <p>
-                        The risk score is a
-                        heuristic triage aid, not
-                        a malware verdict.
+                        Review observations are based on transparent, limited rules. PacketLens does not determine whether a capture is malicious.
                     </p>
                 </ReportSection>
 
                 <ReportSection title="Capture Statistics">
                     <div className="report-metrics">
                         <ReportMetric
-                            label="Packets"
-                            value={formatNumber(
-                                analysis
-                                    .capture_summary
-                                    .total_packets
-                            )}
+                            label="Frames read / analyzed"
+                            value={`${formatNumber(
+                                analysis.capture_summary.total_frames
+                            )} / ${formatNumber(
+                                analysis.capture_summary.total_packets
+                            )}`}
                         />
 
                         <ReportMetric
@@ -365,17 +347,26 @@ export default function ReportsPage() {
                         />
 
                         <ReportMetric
-                            label="Devices"
+                            label="Address entities"
                             value={formatNumber(
                                 deviceList.length
                             )}
                         />
 
                         <ReportMetric
-                            label="Connections"
+                            label="Flows"
                             value={formatNumber(
                                 conversationList.length
                             )}
+                        />
+
+                        <ReportMetric
+                            label="Captured / analyzed bytes"
+                            value={`${formatBytes(
+                                analysis.capture_summary.total_bytes
+                            )} / ${formatBytes(
+                                analysis.capture_summary.analyzed_bytes
+                            )}`}
                         />
                     </div>
                 </ReportSection>
@@ -398,16 +389,14 @@ export default function ReportsPage() {
                         </div>
                     </ReportSection>
 
-                    <ReportSection title="Risk Explanation">
+                    <ReportSection title="Review Observations">
                         <div className="report-risks">
-                            {displayedRiskContributions.map(
-                                (item) => (
-                                    <ReportRiskRow
-                                        key={`${item.label}-${item.points}`}
-                                        item={item}
-                                    />
-                                )
-                            )}
+                            {displayedObservations.map((item) => (
+                                <ReportObservationRow
+                                    key={item.label}
+                                    item={item}
+                                />
+                            ))}
                         </div>
                     </ReportSection>
                 </div>
@@ -416,8 +405,7 @@ export default function ReportsPage() {
                     <p>
                         Generated from parsed
                         backend responses and
-                        transparent frontend
-                        heuristics. Export JSON
+                        transparent review rules. Export JSON
                         for machine-readable
                         review.
                     </p>
@@ -473,10 +461,10 @@ function ReportFindingRow({
     );
 }
 
-function ReportRiskRow({
+function ReportObservationRow({
     item,
 }: {
-    item: RiskContribution;
+    item: ReviewObservation;
 }) {
     return (
         <div className="report-risk">
@@ -485,180 +473,117 @@ function ReportRiskRow({
                 <p>{item.detail}</p>
             </div>
 
-            <span>
-                +{item.points} ·{" "}
-                {item.severity}
-            </span>
+            <span>{item.tone === "review" ? "Review" : "Observed"}</span>
         </div>
     );
 }
 
 function buildReportFindings({
     dominantProtocol,
-    mostActiveDevice,
+    mostActiveDevices,
     largestConversation,
+    conversationList,
     unknownPackets,
+    unsupportedFrames,
 }: {
     dominantProtocol:
         | [string, number]
         | undefined;
 
-    mostActiveDevice:
-        | Device
-        | undefined;
+    mostActiveDevices: Device[];
 
     largestConversation:
         | Conversation
         | undefined;
 
+    conversationList: Conversation[];
+
     unknownPackets: number;
+    unsupportedFrames: number;
 }): ReportFinding[] {
     const findings: ReportFinding[] =
         [];
 
     if (dominantProtocol) {
         findings.push({
-            title:
-                "Dominant label",
+            title: "Primary traffic classification",
 
-            detail: `${
-                dominantProtocol[0]
-            } accounts for ${formatNumber(
-                dominantProtocol[1]
-            )} packets.`,
+            detail:
+                dominantProtocol[0] === "CMP over HTTP"
+                    ? `${formatCount(
+                          dominantProtocol[1],
+                          "analyzed packet"
+                      )} belonged to a flow classified as CMP over HTTP.`
+                    : `${dominantProtocol[0]} accounts for ${formatCount(
+                          dominantProtocol[1],
+                          "analyzed packet"
+                      )}.`,
         });
     }
 
-    if (mostActiveDevice) {
+    if (mostActiveDevices.length === 1) {
         findings.push({
-            title:
-                "Most active endpoint",
-
-            detail: `${
-                mostActiveDevice.ip_address
-            } exchanged ${formatNumber(
-                mostActiveDevice
-                    .packets_sent +
-                    mostActiveDevice
-                        .packets_received
-            )} packets.`,
+            title: "Most active analyzed address",
+            detail: `${mostActiveDevices[0].ip_address} appeared in ${formatCount(
+                mostActiveDevices[0].packets_observed,
+                "packet"
+            )}.`,
+        });
+    } else if (mostActiveDevices.length > 1) {
+        findings.push({
+            title: "Joint most active addresses",
+            detail: `${mostActiveDevices
+                .slice(0, 3)
+                .map((device) => device.ip_address)
+                .join(", ")} each appeared in ${formatCount(
+                mostActiveDevices[0].packets_observed,
+                "packet"
+            )}.`,
         });
     }
 
     if (largestConversation) {
         findings.push({
             title:
-                "Largest conversation",
-
-            detail: `${
-                largestConversation.source_ip
-            } ↔ ${
-                largestConversation.destination_ip
-            } accounted for ${formatBytes(
+                conversationList.length === 1
+                    ? "Only observed flow"
+                    : "Largest analyzed flow",
+            detail: `${formatConversationPair(
+                largestConversation
+            )} accounted for ${formatBytes(
                 largestConversation.total_bytes
             )}.`,
         });
     }
 
-    findings.push({
-        title:
-            unknownPackets > 0
-                ? "Review item"
-                : "Review status",
-
-        detail:
-            unknownPackets > 0
-                ? `${formatNumber(
-                      unknownPackets
-                  )} packets could not be classified.`
-                : "No unclassified packets were observed.",
-    });
-
-    return findings;
-}
-
-function buildDisplayedRiskContributions(
-    assessment: DashboardAssessment,
-    unknownPackets: number
-): RiskContribution[] {
-    const contributions =
-        assessment.riskContributions;
-
-    const protocolReview =
-        contributions.find(
-            (item) =>
-                item.label ===
-                    "Labels needing review" &&
-                item.detail
-                    .toLowerCase()
-                    .includes("unknown")
-        );
-
-    const icmpObserved =
-        contributions.find(
-            (item) =>
-                item.label ===
-                "ICMP observed"
-        );
-
-    const selected:
-        RiskContribution[] = [];
-
-    if (protocolReview) {
-        selected.push({
-            ...protocolReview,
-
-            label:
-                "Unknown protocol traffic",
-
-            detail: `${formatNumber(
-                unknownPackets
-            )} packets could not be classified.`,
+    if (unknownPackets > 0) {
+        findings.push({
+            title: "Unclassified traffic",
+            detail: `${formatCount(
+                unknownPackets,
+                "packet"
+            )} could not be classified.`,
         });
     }
 
-    if (icmpObserved) {
-        selected.push(
-            icmpObserved
-        );
+    if (unsupportedFrames > 0) {
+        findings.push({
+            title: "Unsupported frames",
+            detail: `${formatCount(
+                unsupportedFrames,
+                "frame"
+            )} were preserved in capture totals but not decoded into address, flow, classification, or timeline records.`,
+        });
     }
 
-    if (selected.length < 3) {
-        for (const contribution of contributions) {
-            const duplicate =
-                selected.some(
-                    (item) =>
-                        item.label ===
-                            contribution.label ||
-                        (item.label ===
-                            "Unknown protocol traffic" &&
-                            contribution.label ===
-                                "Labels needing review")
-                );
-
-            if (!duplicate) {
-                selected.push(
-                    contribution
-                );
-            }
-
-            if (
-                selected.length >= 3
-            ) {
-                break;
-            }
-        }
+    if (unknownPackets === 0 && unsupportedFrames === 0) {
+        findings.push({
+            title: "Analysis coverage",
+            detail: "PacketLens produced an analysis record for every processed frame.",
+        });
     }
 
-    return selected.slice(0, 3);
-}
-
-function findMostActiveDevice(
-    devices: Device[]
-) {
-    return [...devices].sort(
-        compareDevicesByActivity
-    )[0];
+    return findings;
 }
 
 function compareDevicesByActivity(
@@ -666,10 +591,7 @@ function compareDevicesByActivity(
     b: Device
 ) {
     return (
-        b.packets_sent +
-        b.packets_received -
-        (a.packets_sent +
-            a.packets_received)
+        b.packets_observed - a.packets_observed
     );
 }
 

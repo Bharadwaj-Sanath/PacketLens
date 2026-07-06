@@ -12,16 +12,16 @@ import { Link } from "react-router-dom";
 
 import PageState from "../components/common/PageState";
 import { useCaptureData } from "../hooks/useCaptureData";
-import type {
-    Conversation,
-    Device,
-} from "../types/analysis";
+import type { Conversation } from "../types/analysis";
 import {
+    formatConversationPair,
     getConversationStatus,
+    getMostActiveDevices,
     groupTimelineEvents,
 } from "../utils/captureInsights";
 import {
     formatBytes,
+    formatCount,
     formatDuration,
     formatNumber,
 } from "../utils/format";
@@ -74,21 +74,20 @@ export default function StoryPage() {
 
     const topProtocol = protocols[0];
 
-    const topDevice = findTopDevice(
-        deviceList
-    );
+    const topDevices = getMostActiveDevices(deviceList);
+    const topDevice = topDevices[0];
 
     const largestConversation =
         findLargestConversation(
             conversationList
         );
 
-    const highVolumeConversations =
+    const highPacketCountConversations =
         conversationList.filter(
             (conversation) =>
                 getConversationStatus(
                     conversation
-                ) === "High volume"
+                ) === "High packet count"
         );
 
     const reviewConversations =
@@ -154,20 +153,11 @@ export default function StoryPage() {
             : null;
 
     const topDevicePackets =
-        topDevice
-            ? topDevice.packets_sent +
-              topDevice.packets_received
-            : 0;
-
-    const topDeviceBytes =
-        topDevice
-            ? topDevice.bytes_sent +
-              topDevice.bytes_received
-            : 0;
+        topDevice?.packets_observed ?? 0;
 
     const attentionText =
         buildAttentionText(
-            highVolumeConversations.length,
+            highPacketCountConversations.length,
             reviewConversations.length
         );
 
@@ -185,7 +175,7 @@ export default function StoryPage() {
                 <p className="story-page__description">
                     A plain-English interpretation
                     generated from capture statistics,
-                    devices, connections, and timeline
+                    address entities, flows, and timeline
                     evidence.
                 </p>
             </header>
@@ -194,43 +184,45 @@ export default function StoryPage() {
                 <article className="story-article">
                     <StorySection title="Executive summary">
                         <p>
-                            PacketLens reviewed{" "}
-                            {formatNumber(
-                                analysis
-                                    .capture_summary
-                                    .total_packets
+                            PacketLens read{" "}
+                            {formatCount(
+                                analysis.capture_summary.total_frames,
+                                "frame"
                             )}{" "}
-                            packets from{" "}
-                            {formatNumber(
-                                analysis
-                                    .capture_summary
-                                    .unique_devices
+                            and analyzed{" "}
+                            {formatCount(
+                                analysis.capture_summary.total_packets,
+                                "network packet"
                             )}{" "}
-                            devices over{" "}
+                            involving{" "}
+                            {formatCount(
+                                analysis.capture_summary.unique_endpoints,
+                                "address entity",
+                                "address entities"
+                            )}{" "}
+                            over{" "}
                             {formatDuration(
-                                analysis
-                                    .capture_summary
-                                    .capture_duration
-                            )}
-                            . The capture contains{" "}
-                            {formatNumber(
-                                conversationList
-                                    .length
+                                analysis.capture_summary.capture_duration
+                            )}. It reconstructed{" "}
+                            {formatCount(
+                                conversationList.length,
+                                "flow"
                             )}{" "}
-                            reconstructed conversations
                             across{" "}
-                            {formatNumber(
-                                protocols.length
-                            )}{" "}
-                            port-associated or transport labels.
+                            {formatCount(
+                                protocols.length,
+                                "primary traffic classification"
+                            )}.
                         </p>
 
                         {topProtocol && (
                             <p>
-                                {topProtocol[0]} was the dominant
-                                label, which describes the
-                                traffic shape—not intent or
-                                compromise.
+                                {topProtocol[0] === "CMP over HTTP"
+                                    ? "CMP over HTTP was the primary flow classification among analyzed packets."
+                                    : `${topProtocol[0]} was the primary classification among analyzed packets.`}{" "}
+                                Labels ending in “-associated” are
+                                based on port evidence unless payload
+                                confirmation is available.
                             </p>
                         )}
                     </StorySection>
@@ -239,40 +231,34 @@ export default function StoryPage() {
                         <ul className="story-observations">
                             {topDevice && (
                                 <Observation tone="cyan">
-                                    {topDevice.ip_address} was
-                                    the most active observed endpoint
-                                    with{" "}
-                                    {formatNumber(
-                                        topDevicePackets
-                                    )}{" "}
-                                    packets and{" "}
-                                    {formatBytes(
-                                        topDeviceBytes
-                                    )}{" "}
-                                    of endpoint activity.
+                                    {topDevices.length > 1
+                                        ? `${topDevices
+                                              .slice(0, 3)
+                                              .map((device) => device.ip_address)
+                                              .join(", ")} were tied as the most active analyzed addresses, each appearing in ${formatNumber(
+                                              topDevicePackets
+                                          )} packets.`
+                                        : `${topDevice.ip_address} was the most active analyzed address, appearing in ${formatNumber(
+                                              topDevicePackets
+                                          )} packets.`}{" "}
+                                    Endpoint-associated byte totals overlap and
+                                    should not be summed.
                                 </Observation>
                             )}
 
                             {largestConversation && (
                                 <Observation tone="purple">
-                                    The largest observed conversation
-                                    accounted for{" "}
-                                    {formatBytes(
+                                    {conversationList.length === 1
+                                        ? "The only observed flow was "
+                                        : "The largest analyzed flow was "}
+                                    {formatConversationPair(
                                         largestConversation
-                                            .total_bytes
+                                    )}, with{" "}
+                                    {formatBytes(
+                                        largestConversation.total_bytes
                                     )}{" "}
-                                    of{" "}
-                                    {largestConversation.protocol ||
-                                        "unknown"}
-                                    -associated traffic between{" "}
-                                    {
-                                        largestConversation.source_ip
-                                    }{" "}
-                                    and{" "}
-                                    {
-                                        largestConversation.destination_ip
-                                    }
-                                    .
+                                    classified as{" "}
+                                    {largestConversation.protocol || "unknown"}.
                                 </Observation>
                             )}
 
@@ -285,12 +271,11 @@ export default function StoryPage() {
                     <StorySection title="Traffic pattern">
                         <p>
                             Traffic was concentrated around the{" "}
-                            {topProtocol?.[0] ??
-                                "dominant"}{" "}
-                            label. Application labels are inferred
-                            from common ports, so they describe
-                            association rather than proving payload
-                            contents, encryption, or intent.
+                            {topProtocol?.[0] ?? "primary"}{" "}
+                            classification. Port-associated labels identify
+                            likely services but do not prove payload contents,
+                            encryption, or intent. Header-decoded protocols such
+                            as ARP and ICMP are not port-inferred.
                         </p>
 
                         <div className="story-protocols">
@@ -324,10 +309,10 @@ export default function StoryPage() {
 
                     <StorySection title="Conclusion">
                         <p>
-                            Start with the most active endpoint,
-                            the largest conversation, and
+                            Start with the most active analyzed address,
+                            the largest flow, incomplete coverage, and
                             any unknown traffic. Use
-                            Devices, Connections, and
+                            Endpoints, Flows, and
                             Timeline to move from this
                             summary to supporting evidence.
                         </p>
@@ -343,12 +328,12 @@ export default function StoryPage() {
                         <EvidenceShortcut
                             icon={Monitor}
                             tone="cyan"
-                            label="Top endpoint"
+                            label={topDevices.length > 1 ? "Top addresses" : "Top address"}
                             value={
                                 topDevice?.ip_address ??
                                 "Unknown"
                             }
-                            actionLabel="Open Devices"
+                            actionLabel="Open Endpoints"
                             to={
                                 topDevice
                                     ? `/devices?device=${encodeURIComponent(
@@ -372,7 +357,7 @@ export default function StoryPage() {
                                       }`
                                     : "None"
                             }
-                            actionLabel="Open Connection"
+                            actionLabel="Open Flow"
                             to={
                                 largestConversation
                                     ? `/connections?device=${encodeURIComponent(
@@ -399,9 +384,10 @@ export default function StoryPage() {
                             icon={ShieldAlert}
                             tone="danger"
                             label="Unknown traffic"
-                            value={`${formatNumber(
-                                unknownPackets
-                            )} packets`}
+                            value={formatCount(
+                                unknownPackets,
+                                "packet"
+                            )}
                             actionLabel="Review evidence"
                             to={
                                 unknownPackets > 0
@@ -478,7 +464,7 @@ function ProtocolBar({
                 <span>{protocol}</span>
 
                 <span>
-                    {formatNumber(count)} packets
+                    {formatCount(count, "packet")}
                 </span>
             </div>
 
@@ -546,18 +532,6 @@ function EvidenceShortcut({
     );
 }
 
-function findTopDevice(
-    devices: Device[]
-) {
-    return [...devices].sort(
-        (a, b) =>
-            b.packets_sent +
-            b.packets_received -
-            (a.packets_sent +
-                a.packets_received)
-    )[0];
-}
-
 function findLargestConversation(
     conversations: Conversation[]
 ) {
@@ -582,27 +556,24 @@ function findProtocolCount(
 }
 
 function buildAttentionText(
-    highVolumeCount: number,
+    highPacketCount: number,
     reviewCount: number
 ) {
     if (
-        highVolumeCount === 0 &&
+        highPacketCount === 0 &&
         reviewCount === 0
     ) {
-        return "No high-attention conversations were flagged by the current transparent heuristics.";
+        return "No flow-level review label or high packet-count threshold was triggered by the current transparent rules.";
     }
 
     const parts: string[] = [];
 
-    if (highVolumeCount > 0) {
+    if (highPacketCount > 0) {
         parts.push(
-            `${formatNumber(
-                highVolumeCount
-            )} ${
-                highVolumeCount === 1
-                    ? "conversation is"
-                    : "conversations are"
-            } marked high volume`
+            `${formatCount(
+                highPacketCount,
+                "flow"
+            )} met the 1,000-packet informational threshold`
         );
     }
 
@@ -620,7 +591,7 @@ function buildAttentionText(
 
     return `${parts.join(
         " and "
-    )} by transparent heuristics.`;
+    )}. Packet-count thresholds and review labels are observations, not security verdicts.`;
 }
 
 function formatWindowLabel(

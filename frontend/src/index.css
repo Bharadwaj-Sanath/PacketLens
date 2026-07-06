@@ -3188,7 +3188,7 @@ select option {
     font-weight: 580;
 }
 
-.connection-status--routine {
+.connection-status--no-rule-triggered {
     background:
         rgba(10, 123, 74, 0.34);
 
@@ -3202,7 +3202,7 @@ select option {
     color: #fbbf54;
 }
 
-.connection-status--high-volume {
+.connection-status--high-packet-count {
     background:
         rgba(124, 58, 237, 0.27);
 

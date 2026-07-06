@@ -2,6 +2,7 @@ import logging
 import re
 from pathlib import Path
 import tempfile
+import time
 from threading import BoundedSemaphore
 
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
@@ -98,7 +99,7 @@ def _validate_capture_header(extension: str, header: bytes) -> None:
 
     if header not in expected_magic:
         raise CaptureHeaderError(
-            "Capture file is corrupted or unreadable."
+            "File contents do not match the selected PCAP or PCAPNG file type."
         )
 
 
@@ -132,30 +133,58 @@ async def _write_upload_with_limit(
 
     if not header_validated:
         raise CaptureHeaderError(
-            "Capture file is corrupted or unreadable."
+            "File contents do not match the selected PCAP or PCAPNG file type."
         )
 
 
 def _process_capture(temp_path: Path) -> dict:
+    total_started = time.perf_counter()
     parse_result = parse_capture(
         str(temp_path),
         max_frames=MAX_CAPTURE_FRAMES,
         max_seconds=MAX_PARSE_SECONDS,
     )
     packets = parse_result.packets
+
+    analysis_started = time.perf_counter()
     analysis = analyze_packets(packets)
-    summary = generate_capture_summary(packets)
+    summary = generate_capture_summary(
+        packets,
+        total_frames=parse_result.frames_processed,
+        unsupported_frames=parse_result.unsupported_frames,
+        total_frame_bytes=parse_result.total_wire_bytes,
+        capture_duration=parse_result.capture_duration,
+    )
     conversations = build_conversations(packets)
     devices = build_device_profiles(packets)
     story = generate_network_story(conversations)
     timeline = build_timeline(packets)
+    analysis_ms = round(
+        (time.perf_counter() - analysis_started) * 1000,
+        3,
+    )
 
+    frame_breakdown = parse_result.frame_breakdown
     processing = {
         "is_partial": parse_result.is_partial,
         "limit_reason": parse_result.limit_reason,
         "frames_processed": parse_result.frames_processed,
-        "supported_ipv4_packets": len(packets),
-        "unsupported_frames": parse_result.frames_processed - len(packets),
+        "analyzed_packets": len(packets),
+        "supported_ipv4_packets": frame_breakdown.get("IPv4", 0),
+        "supported_ipv6_packets": frame_breakdown.get("IPv6", 0),
+        "supported_arp_packets": frame_breakdown.get("ARP", 0),
+        "unsupported_frames": parse_result.unsupported_frames,
+        "frame_breakdown": frame_breakdown,
+        "unsupported_by_link_type": parse_result.unsupported_by_link_type,
+        "total_wire_bytes": parse_result.total_wire_bytes,
+        "capture_start": parse_result.first_timestamp,
+        "capture_end": parse_result.last_timestamp,
+        "parse_ms": parse_result.parse_ms,
+        "analysis_ms": analysis_ms,
+        "processing_ms": round(
+            (time.perf_counter() - total_started) * 1000,
+            3,
+        ),
         "max_frames": MAX_CAPTURE_FRAMES,
         "max_seconds": MAX_PARSE_SECONDS,
     }
@@ -173,6 +202,7 @@ def _process_capture(temp_path: Path) -> dict:
 
 @router.post("/upload")
 async def upload_pcap(file: UploadFile = File(...)):
+    request_started = time.perf_counter()
     temp_path: Path | None = None
     safe_name = _sanitize_filename(file.filename)
     analysis_slot_acquired = False
@@ -185,14 +215,24 @@ async def upload_pcap(file: UploadFile = File(...)):
 
         analysis_slot_acquired = True
 
+        upload_started = time.perf_counter()
         with tempfile.NamedTemporaryFile(
             delete=False,
             suffix=extension,
         ) as temp_file:
             temp_path = Path(temp_file.name)
             await _write_upload_with_limit(file, temp_file, extension)
+        upload_ms = round(
+            (time.perf_counter() - upload_started) * 1000,
+            3,
+        )
 
         result = await run_in_threadpool(_process_capture, temp_path)
+        result["processing"]["upload_ms"] = upload_ms
+        result["processing"]["total_ms"] = round(
+            (time.perf_counter() - request_started) * 1000,
+            3,
+        )
         capture_id = CAPTURE_STORE.create(result)
 
         return {

@@ -23,6 +23,30 @@ export async function uploadPCAP(file: File): Promise<UploadResponse> {
     return response.data;
 }
 
+export function getApiErrorMessage(error: unknown): string {
+    if (axios.isAxiosError(error)) {
+        const detail = error.response?.data?.detail;
+
+        if (typeof detail === "string" && detail.trim()) {
+            return detail;
+        }
+
+        if (error.code === "ECONNABORTED") {
+            return "Analysis timed out before the API returned a result.";
+        }
+
+        if (!error.response) {
+            return "PacketLens could not reach the analysis API.";
+        }
+    }
+
+    if (error instanceof Error && error.message.trim()) {
+        return error.message;
+    }
+
+    return "The capture could not be analyzed.";
+}
+
 export function isCaptureUnavailableError(error: unknown): boolean {
     return (
         axios.isAxiosError(error) &&

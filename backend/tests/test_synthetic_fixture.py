@@ -32,8 +32,8 @@ def test_synthetic_sample_capture_parses_successfully() -> None:
 
     assert len(packets) == 8
     assert {packet.protocol for packet in packets} == {
-        "DNS",
-        "HTTPS",
+        "DNS-associated",
+        "TLS/HTTPS-associated",
         "ICMP",
     }
     assert min(packet.timestamp for packet in packets) == 946684800.0
@@ -69,6 +69,10 @@ def test_public_sample_response_matches_backend_contract() -> None:
     assert isinstance(generated_payload["capture_id"], str)
 
     generated_payload["capture_id"] = None
+
+    for timing_key in ("parse_ms", "analysis_ms", "processing_ms", "upload_ms", "total_ms"):
+        generated_payload["processing"][timing_key] = 0
+
     assert fixture_payload == generated_payload
 
 
