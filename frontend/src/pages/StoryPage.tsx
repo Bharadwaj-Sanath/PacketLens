@@ -1,9 +1,11 @@
 import {
+    useRef,
     useState,
     type ComponentType,
     type ReactNode,
 } from "react";
 import {
+    ArrowUp,
     Clock3,
     Link2,
     Monitor,
@@ -64,6 +66,20 @@ export default function StoryPage() {
 
     const [selectedEvent, setSelectedEvent] =
         useState<ReconstructedEvent | null>(null);
+
+    const topRef = useRef<HTMLDivElement | null>(null);
+    const activityRef = useRef<HTMLDivElement | null>(null);
+    const evidenceRef = useRef<HTMLDivElement | null>(null);
+
+    const selectStoryEvent = (event: ReconstructedEvent) => {
+        setSelectedEvent(event);
+        window.setTimeout(() => {
+            evidenceRef.current?.scrollIntoView({
+                behavior: "smooth",
+                block: "start",
+            });
+        }, 0);
+    };
 
     if (!analysis) {
         return (
@@ -193,7 +209,7 @@ export default function StoryPage() {
         );
 
     return (
-        <div className="story-page">
+        <div ref={topRef} className="story-page">
             <header className="story-page__header">
                 <p className="story-page__kicker">
                     ANALYST NARRATIVE
@@ -258,6 +274,7 @@ export default function StoryPage() {
                         )}
                     </StorySection>
 
+                    <div ref={activityRef} className="story-reconstruction-anchor">
                     <StorySection title="Reconstructed activity">
                         <p>
                             The reconstruction engine produced{" "}
@@ -293,7 +310,7 @@ export default function StoryPage() {
                                                 selectedEvent?.event_id ===
                                                 event.event_id
                                             }
-                                            onSelect={setSelectedEvent}
+                                            onSelect={selectStoryEvent}
                                             compact
                                         />
                                     ))}
@@ -315,7 +332,10 @@ export default function StoryPage() {
                                 )}
 
                                 {selectedEvent && (
-                                    <div className="story-reconstruction-evidence">
+                                    <div
+                                        ref={evidenceRef}
+                                        className="story-reconstruction-evidence"
+                                    >
                                         <EventEvidencePanel
                                             key={selectedEvent.event_id}
                                             captureId={analysis.capture_id}
@@ -324,6 +344,31 @@ export default function StoryPage() {
                                                 setSelectedEvent(null)
                                             }
                                         />
+                                        <div className="story-reconstruction-navigation">
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    activityRef.current?.scrollIntoView({
+                                                        behavior: "smooth",
+                                                        block: "start",
+                                                    })
+                                                }
+                                            >
+                                                Back to reconstructed activity
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    topRef.current?.scrollIntoView({
+                                                        behavior: "smooth",
+                                                        block: "start",
+                                                    })
+                                                }
+                                            >
+                                                <ArrowUp size={15} />
+                                                Back to top
+                                            </button>
+                                        </div>
                                     </div>
                                 )}
                             </>
@@ -336,6 +381,7 @@ export default function StoryPage() {
                             </p>
                         )}
                     </StorySection>
+                    </div>
 
                     <StorySection title="Key observations">
                         <ul className="story-observations">

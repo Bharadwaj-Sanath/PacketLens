@@ -1,6 +1,7 @@
 import {
     useEffect,
     useMemo,
+    useRef,
     useState,
     type ReactNode,
 } from "react";
@@ -687,6 +688,30 @@ function ReconstructedTimeline({
     onLoadMore(): void;
 }) {
     const visibleEvents = events.slice(0, visibleCount);
+    const remainingEvents = Math.max(events.length - visibleEvents.length, 0);
+    const nextEventCount = Math.min(
+        RECONSTRUCTED_PAGE_SIZE,
+        remainingEvents
+    );
+    const evidenceRef = useRef<HTMLDivElement | null>(null);
+
+    useEffect(() => {
+        if (!selectedEvent) {
+            return;
+        }
+
+        evidenceRef.current?.scrollTo({
+            top: 0,
+            behavior: "smooth",
+        });
+
+        if (window.innerWidth <= 980) {
+            evidenceRef.current?.scrollIntoView({
+                behavior: "smooth",
+                block: "start",
+            });
+        }
+    }, [selectedEvent]);
 
     return (
         <section className="timeline-reconstruction">
@@ -737,12 +762,17 @@ function ReconstructedTimeline({
                                 onClick={onLoadMore}
                                 className="timeline-reconstruction__load-more"
                             >
-                                Load more reconstructed events
+                                Load {formatNumber(nextEventCount)} more reconstructed events ·{" "}
+                                {formatNumber(visibleEvents.length)} of{" "}
+                                {formatNumber(events.length)} shown
                             </button>
                         )}
                     </div>
 
-                    <div className="timeline-reconstruction__evidence">
+                    <div
+                        ref={evidenceRef}
+                        className="timeline-reconstruction__evidence"
+                    >
                         {selectedEvent ? (
                             <EventEvidencePanel
                                 key={selectedEvent.event_id}
@@ -935,6 +965,8 @@ function RawTimeline({
 }) {
     const visibleEvents =
         events.slice(0, visibleCount);
+    const remainingEvents = Math.max(events.length - visibleEvents.length, 0);
+    const nextEventCount = Math.min(RAW_PAGE_SIZE, remainingEvents);
 
     return (
         <>
@@ -1020,7 +1052,9 @@ function RawTimeline({
                         }
                         className="timeline-raw__load-button"
                     >
-                        Load more
+                        Load {formatNumber(nextEventCount)} more raw events ·{" "}
+                        {formatNumber(visibleEvents.length)} of{" "}
+                        {formatNumber(events.length)} shown
                     </button>
                 )}
             </footer>

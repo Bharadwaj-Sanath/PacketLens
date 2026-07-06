@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Search } from "lucide-react";
 
@@ -51,6 +51,8 @@ export default function DevicesPage() {
 
     const [pageSize, setPageSize] =
         useState(DEFAULT_PAGE_SIZE);
+
+    const profileRef = useRef<HTMLDivElement | null>(null);
 
     const deviceList = useMemo(
         () => devices.data ?? [],
@@ -152,6 +154,17 @@ export default function DevicesPage() {
             conversationList,
             selectedDevice,
         ]);
+
+    useEffect(() => {
+        if (!selectedDevice) {
+            return;
+        }
+
+        profileRef.current?.scrollTo({
+            top: 0,
+            behavior: "smooth",
+        });
+    }, [selectedDevice]);
 
     if (!analysis) {
         return (
@@ -272,11 +285,21 @@ export default function DevicesPage() {
                                             totalTraffic={
                                                 totalTraffic
                                             }
-                                            onSelect={() =>
+                                            onSelect={() => {
                                                 setSelectedIp(
                                                     device.ip_address
-                                                )
-                                            }
+                                                );
+
+                                                if (window.innerWidth <= 980) {
+                                                    window.setTimeout(
+                                                        () => profileRef.current?.scrollIntoView({
+                                                            behavior: "smooth",
+                                                            block: "start",
+                                                        }),
+                                                        0
+                                                    );
+                                                }
+                                            }}
                                         />
                                     )
                                 )
@@ -331,6 +354,7 @@ export default function DevicesPage() {
                     )}
                 </section>
 
+                <div ref={profileRef} className="devices-page__profile-anchor">
                 <DeviceProfile
                     device={selectedDevice}
                     totalTraffic={
@@ -341,6 +365,7 @@ export default function DevicesPage() {
                         selectedConversations
                     }
                 />
+                </div>
             </div>
         </div>
     );

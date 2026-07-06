@@ -3,6 +3,7 @@ import { NavLink } from "react-router-dom";
 import { useAnalysis } from "../../hooks/useAnalysis";
 import { formatCount, formatDuration } from "../../utils/format";
 import { navigationGroups } from "./navigation";
+import PacketLensMark from "./PacketLensMark";
 
 export default function Sidebar() {
     const { data } = useAnalysis();
@@ -11,7 +12,7 @@ export default function Sidebar() {
         <aside className="app-sidebar">
             <div className="sidebar-brand">
                 <div className="sidebar-brand__logo">
-                    PL
+                    <PacketLensMark />
                 </div>
 
                 <div className="sidebar-brand__text">

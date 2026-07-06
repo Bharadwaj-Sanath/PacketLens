@@ -1,4 +1,5 @@
 import type { ReconstructedEvent } from "../types/analysis";
+import { formatBytes, formatDuration } from "./format";
 
 export type ReconstructionTone =
     | "cyan"
@@ -261,25 +262,56 @@ export function getDisplayAttributes(
     return entries
         .map(([key, value]) => ({
             label: formatAttributeLabel(key),
-            value: formatAttributeValue(value),
+            value: formatAttributeValue(value, key),
         }))
         .filter((entry) => entry.value.length > 0)
         .slice(0, limit);
 }
 
 function formatAttributeLabel(key: string): string {
-    return key
-        .split("_")
-        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-        .join(" ");
+    const labels: Record<string, string> = {
+        call_id: "Call-ID",
+        cseq_method: "CSeq method",
+        cseq_number: "CSeq number",
+        duration_ms: "Duration",
+        response_time_ms: "Response time",
+        request_uri: "Request URI",
+        syn_packet_number: "SYN packet number",
+        syn_ack_packet_number: "SYN-ACK packet number",
+        final_ack_packet_number: "Final ACK packet number",
+        captured_tcp_payload_bytes: "Captured TCP payload",
+        captured_tcp_payload_packet_count: "TCP payload packets",
+    };
+
+    return (
+        labels[key] ??
+        key
+            .split("_")
+            .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+            .join(" ")
+    );
 }
 
-function formatAttributeValue(value: unknown): string {
+function formatAttributeValue(value: unknown, key?: string): string {
     if (typeof value === "boolean") {
         return value ? "Yes" : "No";
     }
 
     if (typeof value === "number") {
+        if (key === "handshake_duration") {
+            return formatDuration(value);
+        }
+
+        if (key?.endsWith("_ms")) {
+            return `${value.toLocaleString(undefined, {
+                maximumFractionDigits: 3,
+            })} ms`;
+        }
+
+        if (key === "captured_tcp_payload_bytes") {
+            return formatBytes(value);
+        }
+
         return Number.isInteger(value)
             ? value.toLocaleString()
             : value.toLocaleString(undefined, {
@@ -288,6 +320,19 @@ function formatAttributeValue(value: unknown): string {
     }
 
     if (typeof value === "string") {
+        if (
+            key &&
+            [
+                "setup_status",
+                "termination_status",
+                "handshake_status",
+                "session_state",
+                "reassembly_status",
+            ].includes(key)
+        ) {
+            return humanizeEnum(value);
+        }
+
         return value;
     }
 
@@ -301,11 +346,47 @@ function formatAttributeValue(value: unknown): string {
     if (value && typeof value === "object") {
         const compact = Object.entries(value as Record<string, unknown>)
             .slice(0, 6)
-            .map(([key, item]) => `${key}: ${formatAttributeValue(item)}`)
+            .map(
+                ([itemKey, item]) =>
+                    `${humanizeEnum(itemKey)}: ${formatAttributeValue(item)}`
+            )
             .join(" · ");
 
         return compact;
     }
 
     return "";
+}
+
+function humanizeEnum(value: string): string {
+    const labels: Record<string, string> = {
+        fin_complete: "FIN close complete",
+        fin_observed: "FIN close partially observed",
+        established_closed: "Established and closed",
+        established_reset: "Established, then reset",
+        established_closure_incomplete: "Established; close incomplete",
+        established_no_termination_observed: "Established; termination not observed",
+        reset_observed: "Reset observed",
+        closure_observed: "Closure observed",
+        partial_closure_observed: "Partial closure observed",
+        partial_handshake: "Partial handshake",
+        midstream_payload_observed: "Midstream payload observed",
+        midstream_control_observed: "Midstream control traffic observed",
+        not_observed: "Not observed",
+        ambiguous_overlap: "Ambiguous overlap",
+        incomplete_missing_initial_fragment: "Incomplete: initial fragment missing",
+        incomplete_missing_terminal_fragment: "Incomplete: terminal fragment missing",
+        incomplete_gap: "Incomplete: fragment gap",
+        incomplete_truncated_capture: "Incomplete: capture truncated",
+        invalid_nonfinal_length: "Invalid non-final fragment length",
+        complete_with_duplicates: "Complete with duplicate fragments",
+    };
+
+    return (
+        labels[value] ??
+        value
+            .split("_")
+            .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+            .join(" ")
+    );
 }

@@ -1,8 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="PacketLens PL mark">
-  <rect width="64" height="64" rx="16" fill="#0b0b12"/>
-  <path d="M13 44V20h14.5c5.7 0 9.5 3.4 9.5 8.4s-3.8 8.4-9.5 8.4H21V44h-8Zm8-14h5.7c1.6 0 2.5-.6 2.5-1.8s-.9-1.8-2.5-1.8H21V30Z" fill="#f5f5f7"/>
-  <path d="M39 20h8v17.1h9V44H39V20Z" fill="#f5f5f7"/>
-  <path d="M11 49h42" stroke="#22d3ee" stroke-width="3" stroke-linecap="round"/>
-  <path d="M13 15h38" stroke="#8b5cf6" stroke-width="3" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" role="img" aria-label="PacketLens mark">
+  <defs>
+    <linearGradient id="packetlens-gradient" x1="9" y1="7" x2="28" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#b768ff"/>
+      <stop offset="0.55" stop-color="#7380ff"/>
+      <stop offset="1" stop-color="#2ed9e8"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="34" height="34" rx="10" fill="#111327" stroke="#665c93" stroke-width="1.5"/>
+  <path d="M10.5 28V8.8h8.1c5.1 0 8.2 2.5 8.2 6.6 0 4.2-3.1 6.7-8.2 6.7h-8.1M10.5 28h16" fill="none" stroke="url(#packetlens-gradient)" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
-

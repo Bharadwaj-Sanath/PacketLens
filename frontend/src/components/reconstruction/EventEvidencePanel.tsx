@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { FileSearch, X } from "lucide-react";
+import { ArrowUp, FileSearch, X } from "lucide-react";
 
 import { getPacketRecord } from "../../services/packetlens";
 import type {
@@ -10,6 +10,7 @@ import type {
 import {
     formatBytes,
     formatCount,
+    formatNumber,
     formatTimestamp,
 } from "../../utils/format";
 import {
@@ -40,10 +41,21 @@ export default function EventEvidencePanel({
     const [visiblePacketCount, setVisiblePacketCount] = useState(
         EVIDENCE_PACKET_PAGE_SIZE
     );
+    const panelRef = useRef<HTMLElement | null>(null);
+    const packetRecordRef = useRef<HTMLElement | null>(null);
 
     const visiblePacketNumbers = event.evidence.packet_numbers.slice(
         0,
         visiblePacketCount
+    );
+
+    const remainingPacketCount = Math.max(
+        event.evidence.packet_count - visiblePacketNumbers.length,
+        0
+    );
+    const nextPacketCount = Math.min(
+        EVIDENCE_PACKET_PAGE_SIZE,
+        remainingPacketCount
     );
 
     const activePacketNumber =
@@ -51,6 +63,21 @@ export default function EventEvidencePanel({
         event.evidence.packet_numbers.includes(selectedPacketNumber)
             ? selectedPacketNumber
             : null;
+
+    useEffect(() => {
+        if (activePacketNumber === null) {
+            return;
+        }
+
+        const frame = window.requestAnimationFrame(() => {
+            packetRecordRef.current?.scrollIntoView({
+                behavior: "smooth",
+                block: "nearest",
+            });
+        });
+
+        return () => window.cancelAnimationFrame(frame);
+    }, [activePacketNumber]);
 
     const packetQuery = useQuery({
         queryKey: [
@@ -71,8 +98,34 @@ export default function EventEvidencePanel({
     const displayAttributes = getDisplayAttributes(event);
     const tone = getReconstructionTone(event);
 
+    const scrollToEventSummary = () => {
+        const panel = panelRef.current;
+        const container = panel?.parentElement;
+
+        if (!panel) {
+            return;
+        }
+
+        if (
+            container &&
+            container.scrollHeight > container.clientHeight
+        ) {
+            container.scrollTo({
+                top: 0,
+                behavior: "smooth",
+            });
+            return;
+        }
+
+        panel.scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+        });
+    };
+
     return (
         <aside
+            ref={panelRef}
             className={`event-evidence event-evidence--${tone}`}
             aria-label={`Evidence for ${event.title}`}
         >
@@ -176,6 +229,9 @@ export default function EventEvidencePanel({
                                 onClick={() =>
                                     setSelectedPacketNumber(packetNumber)
                                 }
+                                aria-pressed={
+                                    activePacketNumber === packetNumber
+                                }
                                 className={`event-evidence__packet ${
                                     payload
                                         ? "event-evidence__packet--payload"
@@ -209,7 +265,9 @@ export default function EventEvidencePanel({
                             )
                         }
                     >
-                        Load more packet references
+                        Load {formatCount(nextPacketCount, "more packet reference")} ·{" "}
+                        {formatNumber(visiblePacketNumbers.length)} of{" "}
+                        {formatNumber(event.evidence.packet_count)} shown
                     </button>
                 )}
 
@@ -222,7 +280,21 @@ export default function EventEvidencePanel({
             </section>
 
             {activePacketNumber !== null && captureId && (
-                <section className="event-evidence__packet-record">
+                <section
+                    ref={packetRecordRef}
+                    className="event-evidence__packet-record"
+                    tabIndex={-1}
+                >
+                    <div className="event-evidence__packet-navigation">
+                        <button
+                            type="button"
+                            onClick={scrollToEventSummary}
+                        >
+                            <ArrowUp size={15} strokeWidth={1.9} />
+                            Back to event summary
+                        </button>
+                    </div>
+
                     <div className="event-evidence__section-heading">
                         <h4>Packet #{activePacketNumber}</h4>
                         <FileSearch size={17} strokeWidth={1.8} />

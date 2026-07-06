@@ -26,9 +26,9 @@
     --secondary: #b1b5c0;
     --muted: #777e8e;
 
-    --sidebar-width: 192px;
-    --header-height: 48px;
-    --content-width: 960px;
+    --sidebar-width: 216px;
+    --header-height: 52px;
+    --content-width: 1080px;
 }
 
 * {
@@ -71,7 +71,7 @@ body {
         sans-serif;
 
     font-size: 14px;
-    line-height: 1.5;
+    line-height: 1.55;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
 }
@@ -148,7 +148,7 @@ textarea:focus-visible {
 
 .app-header__title {
     color: #c0c3cb;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 500;
     white-space: nowrap;
 }
@@ -159,7 +159,7 @@ textarea:focus-visible {
     gap: 9px;
 
     color: #b8bcc5;
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 400;
     white-space: nowrap;
 }
@@ -230,25 +230,23 @@ textarea:focus-visible {
 
 .sidebar-brand__logo {
     display: flex;
-    width: 36px;
-    height: 36px;
-    flex: 0 0 36px;
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
     align-items: center;
     justify-content: center;
 
-    border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 11px;
 
-    background: linear-gradient(145deg, #7949ef 0%, #a45dff 100%);
-
-    color: #ffffff;
-    font-size: 13px;
-    font-weight: 750;
-    letter-spacing: -0.02em;
-
     box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.2),
-        0 8px 28px rgba(112, 58, 230, 0.2);
+        0 8px 28px rgba(112, 58, 230, 0.2),
+        0 0 20px rgba(34, 211, 238, 0.06);
+}
+
+.packetlens-mark {
+    display: block;
+    width: 38px;
+    height: 38px;
 }
 
 .sidebar-brand__text {
@@ -263,15 +261,14 @@ textarea:focus-visible {
     font-weight: 680;
     line-height: 1.1;
     letter-spacing: -0.02em;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
 }
 
 .sidebar-brand__text p {
     margin-top: 5px;
 
     color: var(--accent-2);
-    font-size: 8px;
+    font-size: 11px;
     font-weight: 700;
     line-height: 1;
     letter-spacing: 0.045em;
@@ -294,7 +291,7 @@ textarea:focus-visible {
     padding-left: 7px;
 
     color: #898f9d;
-    font-size: 9px;
+    font-size: 11px;
     font-weight: 650;
     line-height: 1;
     letter-spacing: 0.16em;
@@ -309,7 +306,7 @@ textarea:focus-visible {
 .sidebar-navigation__link {
     display: flex;
     width: 100%;
-    height: 34px;
+    height: 40px;
     align-items: center;
     gap: 11px;
 
@@ -318,7 +315,7 @@ textarea:focus-visible {
     padding: 0 9px;
 
     color: #aeb3be;
-    font-size: 12px;
+    font-size: 14px;
     font-weight: 430;
 
     transition:
@@ -385,7 +382,7 @@ textarea:focus-visible {
             rgba(16, 21, 31, 0.92)
         );
 
-    padding: 13px 13px 14px;
+    padding: 15px 14px 16px;
 
     box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.025),
@@ -394,7 +391,7 @@ textarea:focus-visible {
 
 .sidebar-capture__label {
     color: #9ba1af;
-    font-size: 8px;
+    font-size: 11px;
     font-weight: 650;
     line-height: 1;
     letter-spacing: 0.16em;
@@ -405,7 +402,7 @@ textarea:focus-visible {
     margin-top: 12px;
 
     color: #f2f2f4;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
     line-height: 1.2;
     text-overflow: ellipsis;
@@ -415,7 +412,7 @@ textarea:focus-visible {
 .sidebar-capture__packets,
 .sidebar-capture__details {
     color: #a5abb6;
-    font-size: 10px;
+    font-size: 13px;
     font-weight: 400;
     line-height: 1.45;
 }
@@ -479,7 +476,7 @@ textarea:focus-visible {
 
 .pl-kicker {
     color: var(--accent-2);
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.14em;
     text-transform: uppercase;
@@ -638,7 +635,7 @@ select option {
 .empty-dashboard__kicker,
 .empty-dashboard__upload-kicker {
     color: var(--accent-2);
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     line-height: 1;
     letter-spacing: 0.18em;
@@ -760,7 +757,7 @@ select option {
 
     color: var(--secondary);
 
-    font-size: 11px;
+    font-size: 13px;
     line-height: 1.35;
 }
 
@@ -793,7 +790,7 @@ select option {
 
     color: var(--secondary);
 
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1.4;
 }
 
@@ -806,7 +803,7 @@ select option {
 
     color: var(--muted);
 
-    font-size: 10px;
+    font-size: 12px;
     line-height: 1.4;
     text-align: center;
 }
@@ -889,7 +886,7 @@ select option {
 
     color: var(--secondary);
 
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.35;
 }
 
@@ -916,7 +913,7 @@ select option {
 
     color: #ffffff;
 
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 650;
 
     box-shadow:
@@ -977,7 +974,7 @@ select option {
 .empty-dashboard__sample-title {
     color: var(--text);
 
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 650;
     line-height: 1.3;
 }
@@ -987,7 +984,7 @@ select option {
 
     color: var(--secondary);
 
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.45;
 }
 
@@ -1006,7 +1003,7 @@ select option {
 
     color: var(--text);
 
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 550;
 
     transition:
@@ -1032,7 +1029,7 @@ select option {
     border-radius: 10px;
     padding: 9px 11px;
 
-    font-size: 11px;
+    font-size: 13px;
     line-height: 1.4;
 }
 
@@ -1135,7 +1132,7 @@ select option {
 .overview-summary__kicker,
 .overview-risk__kicker {
     color: var(--accent-2);
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     line-height: 1;
     letter-spacing: 0.17em;
@@ -1164,7 +1161,7 @@ select option {
 
     color: var(--secondary);
 
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.4;
 }
 
@@ -1197,7 +1194,7 @@ select option {
 
     color: #e7e8ec;
 
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 550;
 
     box-shadow:
@@ -1249,26 +1246,28 @@ select option {
 .overview-metric__label {
     color: #7f8592;
 
-    font-size: 9px;
+    font-size: 12px;
     font-weight: 550;
     line-height: 1;
     letter-spacing: 0.025em;
 }
 
 .overview-metric__value {
-    overflow: hidden;
+    min-height: 2.16em;
+    overflow: visible;
+    overflow-wrap: anywhere;
 
     margin-top: 10px;
 
     color: var(--text);
 
-    font-size: 22px;
+    font-size: clamp(18px, 1.55vw, 22px);
     font-weight: 620;
     line-height: 1.08;
     letter-spacing: -0.025em;
 
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    text-overflow: clip;
+    white-space: normal;
 }
 
 .filled-overview__notices {
@@ -1359,8 +1358,8 @@ select option {
 
     color: var(--secondary);
 
-    font-size: 12px;
-    line-height: 1.55;
+    font-size: 14px;
+    line-height: 1.65;
 }
 
 .overview-summary__next-label {
@@ -1368,7 +1367,7 @@ select option {
 
     color: #858b98;
 
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 500;
 }
 
@@ -1398,7 +1397,7 @@ select option {
 
     color: #e5e7eb;
 
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 550;
 
     transition:
@@ -1487,7 +1486,7 @@ select option {
     border-radius: 999px;
     padding: 0 15px;
 
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 600;
 }
 
@@ -1526,7 +1525,7 @@ select option {
 
     color: #e8e9ec;
 
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 650;
 }
 
@@ -1546,7 +1545,7 @@ select option {
 
     color: #a4a9b5;
 
-    font-size: 11px;
+    font-size: 14px;
     line-height: 1.35;
 }
 
@@ -1563,7 +1562,7 @@ select option {
 
     color: #6e7481;
 
-    font-size: 9px;
+    font-size: 12px;
 }
 
 /* Secondary panels */
@@ -1654,7 +1653,7 @@ select option {
 .overview-finding__title {
     color: #ececef;
 
-    font-size: 12px;
+    font-size: 14px;
     font-weight: 580;
     line-height: 1.3;
 }
@@ -1664,8 +1663,8 @@ select option {
 
     color: #858c99;
 
-    font-size: 10px;
-    line-height: 1.4;
+    font-size: 13px;
+    line-height: 1.55;
 }
 
 /* Protocol composition */
@@ -1684,7 +1683,7 @@ select option {
 
     color: #e8e9ec;
 
-    font-size: 11px;
+    font-size: 13px;
     line-height: 1.3;
 }
 
@@ -1783,7 +1782,7 @@ select option {
 .overview-investigation__label {
     color: #8e94a2;
 
-    font-size: 9px;
+    font-size: 11px;
     font-weight: 650;
     line-height: 1;
     letter-spacing: 0.16em;
@@ -1801,7 +1800,7 @@ select option {
 
     color: #f0f0f2;
 
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 590;
     line-height: 1.35;
 }
@@ -1811,8 +1810,8 @@ select option {
 
     color: #858b98;
 
-    font-size: 10px;
-    line-height: 1.4;
+    font-size: 13px;
+    line-height: 1.55;
 }
 
 .overview-investigation__arrow {
@@ -1914,7 +1913,7 @@ select option {
 .devices-page__kicker,
 .device-profile__kicker {
     color: var(--accent-2);
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     line-height: 1;
     letter-spacing: 0.16em;
@@ -1937,8 +1936,8 @@ select option {
 
     color: var(--secondary);
 
-    font-size: 13px;
-    line-height: 1.45;
+    font-size: 15px;
+    line-height: 1.6;
 }
 
 /* Toolbar */
@@ -2013,7 +2012,7 @@ select option {
 
     color: var(--text);
 
-    font-size: 12px;
+    font-size: 13px;
 }
 
 .devices-toolbar__search
@@ -2027,7 +2026,7 @@ select option {
     padding: 0 14px;
     outline: 0;
 
-    font-size: 12px;
+    font-size: 13px;
 }
 
 .devices-toolbar__control--rows {
@@ -2043,7 +2042,9 @@ select option {
         minmax(0, 1fr)
         340px;
 
-    align-items: start;
+    height: calc(100dvh - var(--header-height) - 220px);
+    min-height: 440px;
+    align-items: stretch;
     gap: 18px;
 
     margin-top: 14px;
@@ -2075,7 +2076,12 @@ select option {
 
 .devices-table-card {
     min-width: 0;
-    overflow: hidden;
+    height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    touch-action: pan-y;
 
     padding: 0 14px 10px;
 }
@@ -2096,13 +2102,21 @@ select option {
 }
 
 .devices-table__header {
+    position: sticky;
+    z-index: 3;
+    top: 0;
+
     min-height: 49px;
 
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    background: #10151f;
     padding: 0 4px;
+
+    box-shadow: 0 10px 18px rgba(7, 10, 16, 0.28);
 
     color: #8d94a3;
 
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 650;
     line-height: 1;
     letter-spacing: 0.105em;
@@ -2121,7 +2135,7 @@ select option {
     position: relative;
 
     width: 100%;
-    min-height: 58px;
+    min-height: 64px;
 
     border: 1px solid transparent;
     border-top-color:
@@ -2150,7 +2164,7 @@ select option {
 .devices-row--selected {
     z-index: 1;
 
-    min-height: 62px;
+    min-height: 68px;
 
     margin: 0 -1px;
 
@@ -2192,7 +2206,7 @@ select option {
 
     color: #f1f1f3;
 
-    font-size: 12px;
+    font-size: 14px;
     font-weight: 570;
     line-height: 1.3;
 
@@ -2207,7 +2221,7 @@ select option {
 
     color: #7d8492;
 
-    font-size: 10px;
+    font-size: 13px;
 }
 
 .devices-row__scope,
@@ -2216,7 +2230,7 @@ select option {
 .devices-row__bytes {
     color: #aab0bc;
 
-    font-size: 11px;
+    font-size: 13px;
     line-height: 1.3;
 }
 
@@ -2287,7 +2301,7 @@ select option {
 .devices-row__share {
     color: #878e9d;
 
-    font-size: 9px;
+    font-size: 12px;
     text-align: right;
     white-space: nowrap;
 }
@@ -2297,7 +2311,7 @@ select option {
 
     color: #7d8492;
 
-    font-size: 12px;
+    font-size: 14px;
     text-align: center;
 }
 
@@ -2319,7 +2333,7 @@ select option {
 .devices-table__refreshing {
     color: #8a919f;
 
-    font-size: 10px;
+    font-size: 13px;
     line-height: 1.4;
 }
 
@@ -2342,7 +2356,7 @@ select option {
 
     color: #ececef;
 
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 550;
 
     transition:
@@ -2368,12 +2382,12 @@ select option {
 /* Selected device profile */
 
 .device-profile {
-    position: sticky;
-    top: 0;
+    position: relative;
 
-    min-height: 708px;
+    min-height: 0;
+    overflow: visible;
 
-    padding: 22px 21px 18px;
+    padding: 22px 21px 26px;
 }
 
 .device-profile--empty {
@@ -2381,7 +2395,7 @@ select option {
 
     color: #858c99;
 
-    font-size: 12px;
+    font-size: 14px;
     line-height: 1.7;
 }
 
@@ -2418,7 +2432,7 @@ select option {
 
     padding: 0 14px;
 
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 580;
 }
 
@@ -2448,7 +2462,7 @@ select option {
 .device-profile__section h3 {
     color: #949ba8;
 
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 500;
     line-height: 1.3;
 }
@@ -2471,13 +2485,13 @@ select option {
 
 .device-profile__metric span {
     color: #a3a9b5;
-    font-size: 11px;
+    font-size: 13px;
 }
 
 .device-profile__metric strong {
     color: #f0f0f2;
 
-    font-size: 12px;
+    font-size: 14px;
     font-weight: 580;
 
     text-align: right;
@@ -2526,7 +2540,7 @@ select option {
 
 .device-profile__empty-value {
     color: #858c99;
-    font-size: 11px;
+    font-size: 13px;
 }
 
 .device-profile__section--ports {
@@ -2538,7 +2552,7 @@ select option {
 
     color: #e7e8eb;
 
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.45;
 }
 
@@ -2547,7 +2561,7 @@ select option {
 
     color: var(--accent-2);
 
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 550;
 }
 
@@ -2574,7 +2588,7 @@ select option {
 
     border-radius: 9px;
 
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 570;
 
     transition:
@@ -2676,7 +2690,25 @@ select option {
     }
 
     .devices-page__layout {
+        height: auto;
+        min-height: 0;
         grid-template-columns: 1fr;
+    }
+
+    .devices-table-card {
+        height: auto;
+        overflow: hidden;
+        scrollbar-gutter: auto;
+    }
+
+    .devices-table__header {
+        position: static;
+    }
+
+    .devices-page__profile-anchor {
+        height: auto;
+        overflow: visible;
+        scrollbar-gutter: auto;
     }
 
     .device-profile {
@@ -2750,7 +2782,7 @@ select option {
 .connections-page__kicker {
     color: var(--accent-2);
 
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     line-height: 1;
     letter-spacing: 0.16em;
@@ -2773,8 +2805,8 @@ select option {
 
     color: var(--secondary);
 
-    font-size: 13px;
-    line-height: 1.45;
+    font-size: 15px;
+    line-height: 1.6;
 }
 
 /* Toolbar */
@@ -2853,7 +2885,7 @@ select option {
 
     color: var(--text);
 
-    font-size: 12px;
+    font-size: 13px;
 }
 
 .connections-toolbar__search
@@ -2865,7 +2897,7 @@ select option {
     padding: 0 14px;
     outline: 0;
 
-    font-size: 12px;
+    font-size: 13px;
 }
 
 /* Main table */
@@ -2920,7 +2952,7 @@ select option {
 
     color: #8d94a3;
 
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 650;
     line-height: 1;
     letter-spacing: 0.11em;
@@ -2943,7 +2975,7 @@ select option {
 
     color: #7d8492;
 
-    font-size: 12px;
+    font-size: 14px;
     text-align: center;
 }
 
@@ -2964,7 +2996,7 @@ select option {
 
 .connection-row__summary {
     width: 100%;
-    min-height: 61px;
+    min-height: 68px;
 
     border: 0;
 
@@ -3014,7 +3046,7 @@ select option {
 
     color: #f0f0f2;
 
-    font-size: 12px;
+    font-size: 14px;
     font-weight: 570;
     line-height: 1.3;
 
@@ -3036,7 +3068,7 @@ select option {
 .connection-row__duration {
     color: #afb5c0;
 
-    font-size: 11px;
+    font-size: 13px;
     line-height: 1.35;
 }
 
@@ -3076,7 +3108,7 @@ select option {
 
 .connection-row--expanded
     .connection-row__summary {
-    min-height: 52px;
+    min-height: 62px;
 }
 
 .connection-row__details {
@@ -3091,8 +3123,8 @@ select option {
 
     color: #a9afba;
 
-    font-size: 11px;
-    line-height: 1.5;
+    font-size: 14px;
+    line-height: 1.65;
 }
 
 .connection-row__details-footer {
@@ -3114,7 +3146,7 @@ select option {
 .connection-detail p {
     color: #737b8a;
 
-    font-size: 9px;
+    font-size: 12px;
     line-height: 1.3;
 }
 
@@ -3125,7 +3157,7 @@ select option {
 
     color: #afb5c0;
 
-    font-size: 10px;
+    font-size: 13px;
     font-weight: 500;
     line-height: 1.35;
 }
@@ -3149,7 +3181,7 @@ select option {
 
     color: #ededf0;
 
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 550;
 
     transition:
@@ -3184,7 +3216,7 @@ select option {
 
     padding: 0 13px;
 
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 580;
 }
 
@@ -3232,7 +3264,7 @@ select option {
 .connections-page__refreshing {
     color: #8a919f;
 
-    font-size: 10px;
+    font-size: 13px;
     line-height: 1.4;
 }
 
@@ -3255,7 +3287,7 @@ select option {
 
     color: #ececef;
 
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 550;
 
     transition:
@@ -3329,7 +3361,7 @@ select option {
     .connection-row__summary {
         display: flex;
 
-        min-height: 70px;
+        min-height: 76px;
 
         align-items: center;
         gap: 12px;
@@ -3351,7 +3383,7 @@ select option {
 
         color: #7f8795;
 
-        font-size: 10px;
+        font-size: 12px;
     }
 
     .connection-row__protocol,
@@ -3410,4 +3442,23 @@ select option {
     .connections-page__load-button {
         width: 100%;
     }
+}
+.devices-page__profile-anchor {
+    position: relative;
+
+    min-width: 0;
+    height: 100%;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    scroll-margin-top: 16px;
+    scroll-padding-block: 12px 38px;
+    padding-bottom: 12px;
+    touch-action: pan-y;
+}
+
+.devices-page__profile-anchor .device-profile {
+    width: 100%;
 }
