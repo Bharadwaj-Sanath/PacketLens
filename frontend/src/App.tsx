@@ -32,8 +32,8 @@ const Reports = lazy(
 
 function RouteFallback() {
     return (
-        <PageState title="Loading view">
-            Preparing the requested PacketLens view.
+        <PageState title="Restoring PacketLens view">
+            Loading this route and reconnecting it to the current analysis.
         </PageState>
     );
 }

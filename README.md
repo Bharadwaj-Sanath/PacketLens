@@ -14,6 +14,17 @@ capture can prove.
 > internal addresses, hostnames, and application data. Use the synthetic sample
 > for demonstrations. Do not upload sensitive captures to a public deployment.
 
+## Live demo
+
+- **Application:** https://packetlens-web.onrender.com
+- **API status:** https://packetlens-api.onrender.com
+- **Interactive API docs:** https://packetlens-api.onrender.com/docs
+
+The frontend is served as a static site. The free API service can take about a
+minute to wake after an idle period, so the first upload may be slower than
+subsequent requests. The built-in synthetic sample does not require an API
+upload.
+
 ## Highlights
 
 - Accepts classic PCAP and PCAPNG files.

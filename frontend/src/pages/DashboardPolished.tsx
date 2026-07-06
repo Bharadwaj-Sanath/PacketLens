@@ -31,6 +31,9 @@ export default function DashboardPolished() {
     } = useCaptureData();
 
     const [loading, setLoading] = useState(false);
+    const [slowUploadNotice, setSlowUploadNotice] = useState<string | null>(
+        null
+    );
     const [error, setError] = useState<string | null>(
         null
     );
@@ -41,6 +44,13 @@ export default function DashboardPolished() {
     async function handleUpload(file: File) {
         setLoading(true);
         setError(null);
+        setSlowUploadNotice(null);
+
+        const slowUploadTimer = window.setTimeout(() => {
+            setSlowUploadNotice(
+                "The free demo API may be waking up. The first analysis after an idle period can take about a minute."
+            );
+        }, 4000);
 
         try {
             const response = await uploadPCAP(file);
@@ -50,6 +60,8 @@ export default function DashboardPolished() {
                 "Upload failed. Check that the backend is running and the file is a valid PCAP."
             );
         } finally {
+            window.clearTimeout(slowUploadTimer);
+            setSlowUploadNotice(null);
             setLoading(false);
         }
     }
@@ -182,12 +194,18 @@ export default function DashboardPolished() {
                             synthetic telemetry
                         </p>
 
-                        {(loading || error || notice) && (
+                        {(loading || error || notice || slowUploadNotice) && (
                             <div className="empty-dashboard__notices">
                                 {loading && (
                                     <Notice tone="info">
                                         Analyzing
                                         capture...
+                                    </Notice>
+                                )}
+
+                                {slowUploadNotice && (
+                                    <Notice tone="info">
+                                        {slowUploadNotice}
                                     </Notice>
                                 )}
 
@@ -515,11 +533,17 @@ export default function DashboardPolished() {
                 />
             </section>
 
-            {(loading || error) && (
+            {(loading || error || slowUploadNotice) && (
                 <div className="filled-overview__notices">
                     {loading && (
                         <Notice tone="info">
                             Analyzing capture...
+                        </Notice>
+                    )}
+
+                    {slowUploadNotice && (
+                        <Notice tone="info">
+                            {slowUploadNotice}
                         </Notice>
                     )}
 

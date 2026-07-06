@@ -5,6 +5,11 @@ PacketLens is configured as a two-service Render Blueprint:
 - `packetlens-web`: a static Vite site
 - `packetlens-api`: a single-worker FastAPI web service
 
+Current public deployment:
+
+- Frontend: `https://packetlens-web.onrender.com`
+- API: `https://packetlens-api.onrender.com`
+
 The Blueprint wires the frontend and backend hostnames into each other, applies
 frontend security headers, enables SPA rewrites, and configures `/healthz` as
 the backend health check.

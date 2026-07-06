@@ -8,8 +8,13 @@ import "./index.css";
 import App from "./App";
 
 import { AnalysisProvider } from "./hooks/useAnalysis";
+import { warmApi } from "./services/api";
 
 const queryClient = new QueryClient();
+
+// Start a free-host API wake-up as soon as the static application loads. This
+// does not block the UI or the built-in sample capture.
+void warmApi();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
     <React.StrictMode>

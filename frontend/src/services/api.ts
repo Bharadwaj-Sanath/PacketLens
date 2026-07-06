@@ -22,7 +22,18 @@ function resolveApiBaseUrl(): string {
 
 const api = axios.create({
     baseURL: resolveApiBaseUrl(),
-    timeout: 30000,
+    // Render free services can require a cold start before the first request.
+    // Keep the client bounded, but allow enough time for that documented wake.
+    timeout: 120000,
 });
+
+export async function warmApi(): Promise<void> {
+    try {
+        await api.get("/healthz", { timeout: 120000 });
+    } catch {
+        // Warming is best-effort. Upload and query requests still surface their
+        // own controlled errors if the API remains unavailable.
+    }
+}
 
 export default api;
