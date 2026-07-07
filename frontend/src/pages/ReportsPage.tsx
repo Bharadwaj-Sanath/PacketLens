@@ -43,6 +43,9 @@ export default function ReportsPage() {
         analysis,
         devices,
         conversations,
+        reconstruction,
+        reconstructedEvents,
+        story,
         timeline,
     } = useCaptureData();
 
@@ -67,6 +70,15 @@ export default function ReportsPage() {
         conversations.data ??
         analysis.conversations;
 
+    const reconstructionSummary =
+        reconstruction.data ?? analysis.reconstruction;
+
+    const reconstructedEventList =
+        reconstructedEvents.data ?? analysis.events;
+
+    const storyEvents =
+        story.data ?? analysis.story;
+
     const timelineEvents =
         timeline.data ?? analysis.timeline;
 
@@ -75,6 +87,9 @@ export default function ReportsPage() {
         devices: deviceList,
         conversations:
             conversationList,
+        reconstruction: reconstructionSummary,
+        events: reconstructedEventList,
+        story: storyEvents,
         timeline: timelineEvents,
     };
 
@@ -117,62 +132,28 @@ export default function ReportsPage() {
     const displayedObservations = assessment.observations;
 
     const report = {
-        filename:
-            analysis.filename,
-
-        generated_at:
-            generatedAt.toISOString(),
-
+        schema_version: "packetlens-report-0.2.0",
+        filename: analysis.filename,
+        generated_at: generatedAt.toISOString(),
         analysis_status: assessment.verdict,
         observations: assessment.observations,
-
-        capture_summary:
-            analysis.capture_summary,
-
+        processing: analysis.processing,
+        capture_summary: analysis.capture_summary,
         protocol_distribution:
-            analysis.analysis
-                .protocol_distribution,
-
+            analysis.analysis.protocol_distribution,
         findings,
-
-        top_endpoints: [
-            ...deviceList,
-        ]
-            .sort(
-                compareDevicesByActivity
-            )
-            .slice(0, 10),
-
-        top_flows: [
-            ...conversationList,
-        ]
-            .sort(
-                (a, b) =>
-                    b.total_bytes -
-                    a.total_bytes
-            )
-            .slice(0, 10)
-            .map(
-                (conversation) => ({
-                    ...conversation,
-
-                    status:
-                        getConversationStatus(
-                            conversation
-                        ),
-
-                    explanation:
-                        explainConversation(
-                            conversation
-                        ),
-                })
-            ),
-
-        timeline_preview:
-            timelineEvents.slice(
-                0,
-                25
-            ),
+        reconstruction: reconstructionSummary,
+        reconstructed_events: reconstructedEventList,
+        endpoints: [...deviceList].sort(compareDevicesByActivity),
+        flows: [...conversationList]
+            .sort((a, b) => b.total_bytes - a.total_bytes)
+            .map((conversation) => ({
+                ...conversation,
+                status: getConversationStatus(conversation),
+                explanation: explainConversation(conversation),
+            })),
+        story: storyEvents,
+        timeline: timelineEvents,
     };
 
     function exportJson() {
@@ -228,7 +209,7 @@ export default function ReportsPage() {
                     <p className="report-page__description">
                         A document view prepared
                         for print, JSON export,
-                        and future PDF output.
+                        and browser PDF output.
                     </p>
                 </div>
 

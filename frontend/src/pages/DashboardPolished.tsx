@@ -93,7 +93,7 @@ export default function DashboardPolished() {
 
         try {
             const response = await fetch(
-                "/test_upload_response.json"
+                "/demo_capture_response.json"
             );
 
             if (!response.ok) {
@@ -255,10 +255,7 @@ export default function DashboardPolished() {
                             </p>
 
                             <p className="empty-dashboard__sample-description">
-                                Use the sample capture to
-                                see a complete walkthrough
-                                before uploading your own
-                                traffic.
+                                Explore a safe synthetic capture with DNS, HTTP, ICMP, SIP/DTMF, TCP lifecycle events, and visual replay before uploading your own traffic.
                             </p>
                         </div>
                     </div>
@@ -273,7 +270,7 @@ export default function DashboardPolished() {
                     >
                         {loading
                             ? "Analyzing..."
-                            : "Analyze sample capture"}
+                            : "Explore demo capture"}
                     </button>
                 </section>
             </motion.div>

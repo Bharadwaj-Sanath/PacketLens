@@ -11,7 +11,7 @@ from backend.app.analysis.device_profiler import build_device_profiles
 from backend.app.parser.pcap_parser import parse_pcap
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-SAMPLE_PCAP = PROJECT_ROOT / "sample_pcaps" / "test.pcap"
+SAMPLE_PCAP = PROJECT_ROOT / "sample_pcaps" / "packetlens-demo.pcap"
 
 
 def test_parse_valid_pcap() -> None:

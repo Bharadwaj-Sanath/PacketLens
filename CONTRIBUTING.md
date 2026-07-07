@@ -11,19 +11,23 @@ dependencies with `npm ci`.
 Run from the repository root:
 
 ```bash
-python -m compileall -q backend
+python -m compileall -q backend scripts
 python -m pytest backend/tests -q
+python scripts/e3_typography_audit.py
+python scripts/e3_usability_audit.py
+python scripts/e4_playback_audit.py
+python scripts/e5_release_audit.py
 cd frontend
 npm run lint
 npm run build
 ```
 
-A change is ready for review only when all four checks pass.
+A change is ready for review only when all checks pass.
 
 ## Capture safety rules
 
 - Do not commit real packet captures.
-- Use `sample_pcaps/test.pcap` or generate a synthetic fixture.
+- Use `sample_pcaps/packetlens-demo.pcap` or generate a synthetic fixture.
 - Use documentation-only IP ranges for public examples.
 - Do not include hostnames, cookies, credentials, tokens, MAC addresses from
   real equipment, or other identifying metadata.

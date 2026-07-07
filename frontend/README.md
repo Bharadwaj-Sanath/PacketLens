@@ -1,22 +1,34 @@
 # PacketLens frontend
 
-React 19 and TypeScript frontend for PacketLens. It provides Overview, Devices,
-Connections, Timeline, Network Story, and Report routes, uses React Query for
-capture-specific API data, and includes a built-in synthetic sample response.
+React 19 and TypeScript interface for PacketLens v0.2.0.
 
-## Commands
+Routes:
 
-```bash
+- `/dashboard` - Overview and upload/demo entry point
+- `/devices` - Endpoints
+- `/connections` - Flows
+- `/timeline` - reconstructed, summary, and raw event evidence
+- `/replay` - recorded communication replay
+- `/story` - Network Story
+- `/report` - printable/PDF report and JSON export
+
+## Development
+
+```powershell
 npm ci
 npm run dev
+```
+
+The local API defaults to `http://127.0.0.1:8000`. Override it with
+`VITE_API_URL`.
+
+## Production build
+
+```powershell
 npm run lint
 npm run build
 npm run preview
 ```
 
-Local development reads `VITE_API_URL` from `.env` and defaults to
-`http://127.0.0.1:8000`. Production Render deployments receive `VITE_API_HOST`
-from `render.yaml`.
-
-See the root [README](../README.md) for full setup, architecture, privacy,
-limitations, and deployment documentation.
+The built-in demo is loaded from `/demo_capture_response.json` and does not
+require the API.

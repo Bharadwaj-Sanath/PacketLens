@@ -1,83 +1,42 @@
-# Public release checklist
+# PacketLens v0.2.0 release checklist
 
-## Repository safety
+## Repository
 
-- [ ] Create the public repository from a fresh sanitized history.
-- [ ] Confirm `.git`, virtual environments, `node_modules`, build output, logs,
-      local reports, and private captures are absent.
-- [ ] Confirm the only tracked capture is `sample_pcaps/test.pcap`.
-- [ ] Regenerate the sample fixture and verify no tracked changes appear.
-- [ ] Search tracked files for personal paths, tokens, passwords, private IP
-      commentary, email addresses, and old deployment hostnames.
-- [ ] Review `git ls-files` before the first push.
-- [ ] Enable GitHub secret scanning and private vulnerability reporting when
-      available for the repository.
+- [ ] Confirm the working tree is clean.
+- [ ] Confirm only `sample_pcaps/packetlens-demo.pcap` is tracked as a capture.
+- [ ] Confirm virtual environments, `node_modules`, `dist`, private captures,
+      logs, and local audit reports are absent.
+- [ ] Regenerate the demo fixture and confirm no unexpected changes.
+- [ ] Run the audit-marker test and inspect `git ls-files`.
 
 ## Quality gate
 
-- [ ] Create a fresh Python virtual environment.
-- [ ] Install `backend/requirements-dev.txt`.
-- [ ] Run `python -m compileall -q backend`.
-- [ ] Run `python -m pytest backend/tests -q`.
-- [ ] Run `npm ci`, `npm run lint`, and `npm run build` in `frontend`.
-- [ ] Confirm GitHub Actions passes on the public repository.
-- [ ] Confirm `git diff --check` and `git status --short` are clean.
+- [ ] `python -m compileall -q backend scripts`
+- [ ] `python -m pytest backend/tests -q`
+- [ ] `python scripts/e3_typography_audit.py`
+- [ ] `python scripts/e3_usability_audit.py`
+- [ ] `python scripts/e4_playback_audit.py`
+- [ ] `python scripts/e5_release_audit.py`
+- [ ] `npm ci`, `npm run lint`, and `npm run build` in `frontend`
+- [ ] `git diff --check`
 
-## Documentation
+## Manual product check
 
-- [ ] Replace any temporary live-demo placeholder in the README.
-- [ ] Add curated screenshots produced only from the synthetic fixture.
-- [ ] Verify README links and Mermaid diagrams render on GitHub.
-- [ ] Confirm limitations and data-handling language remain accurate.
-- [ ] Confirm the MIT copyright name and year are correct.
+- [ ] Load the built-in demo from an empty dashboard.
+- [ ] Open Overview, Endpoints, Flows, Timeline, Replay, Story, and Report.
+- [ ] Verify direct refresh on `/timeline`, `/replay`, and `/report`.
+- [ ] Verify event-to-packet navigation and clear current analysis.
+- [ ] Export JSON and confirm valid structured output.
+- [ ] Print to PDF and inspect all values for clipping or overlap.
+- [ ] Upload several unrelated PCAP/PCAPNG captures.
 
-## GitHub repository settings
+## Deployment
 
-Suggested description:
-
-> Full-stack PCAP analyzer with bounded Scapy parsing, FastAPI, React, temporary
-> capture isolation, and evidence-based network investigation views.
-
-Suggested topics:
-
-```text
-cybersecurity
-pcap
-packet-analysis
-network-analysis
-network-security
-fastapi
-scapy
-react
-typescript
-vite
-digital-forensics
-```
-
-- [ ] Set the repository website to the deployed frontend URL.
-- [ ] Enable Issues and private vulnerability reporting.
-- [ ] Protect the default branch after the initial release when practical.
-
-## Deployment smoke test
-
-- [ ] Deploy both services from `render.yaml`.
-- [ ] Verify the API `/healthz` endpoint.
-- [ ] Open the frontend using a private/incognito browser session.
-- [ ] Load the built-in sample.
-- [ ] Upload `sample_pcaps/test.pcap`.
-- [ ] Open every route and verify direct-route refreshes.
-- [ ] Verify an expired or restarted capture shows the upload-again state.
-- [ ] Verify an unsupported extension, malformed capture, and oversized request
-      receive controlled errors.
-- [ ] Run `python scripts/release_smoke.py` against the deployed API and frontend.
-- [ ] Check browser console and network panel for CORS or mixed-content errors.
-
-## Release evidence
-
-- [ ] Capture desktop and mobile screenshots using the synthetic fixture.
-- [ ] Record the final backend test count and frontend bundle output.
-- [ ] Create a `v0.1.0` release tag from the sanitized public history.
-- [ ] Add release notes summarizing architecture, security controls,
-      limitations, and deployment behavior.
-- [ ] Update the resume and LinkedIn project entry with the repository and live
-      demo links only after both are public and verified.
+- [ ] Push the feature branch and open/merge the pull request.
+- [ ] Confirm GitHub Actions passes.
+- [ ] Deploy both Render services from `render.yaml`.
+- [ ] Run the hosted release smoke test with a 120-second timeout.
+- [ ] Record local and hosted timing output separately.
+- [ ] Check browser console/network for CORS or mixed-content errors.
+- [ ] Tag the verified main commit as `v0.2.0`.
+- [ ] Publish `docs/releases/v0.2.0.md` as the release notes.

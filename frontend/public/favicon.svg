@@ -1,11 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" role="img" aria-label="PacketLens mark">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="PacketLens mark">
   <defs>
-    <linearGradient id="packetlens-gradient" x1="9" y1="7" x2="28" y2="30" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#b768ff"/>
-      <stop offset="0.55" stop-color="#7380ff"/>
-      <stop offset="1" stop-color="#2ed9e8"/>
+    <linearGradient id="packetlens-accent" x1="9" y1="8" x2="31" y2="31" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#a879e8"/>
+      <stop offset="0.55" stop-color="#7487d9"/>
+      <stop offset="1" stop-color="#45bfd0"/>
     </linearGradient>
   </defs>
-  <rect x="1" y="1" width="34" height="34" rx="10" fill="#111327" stroke="#665c93" stroke-width="1.5"/>
-  <path d="M10.5 28V8.8h8.1c5.1 0 8.2 2.5 8.2 6.6 0 4.2-3.1 6.7-8.2 6.7h-8.1M10.5 28h16" fill="none" stroke="url(#packetlens-gradient)" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="1.25" y="1.25" width="37.5" height="37.5" rx="10" fill="#0d1322" stroke="#3b4965" stroke-width="1.5"/>
+  <path d="M10.5 29.5V10.5h9.2c5.7 0 9.3 3 9.3 7.7 0 4.8-3.6 7.8-9.3 7.8h-5.2" fill="none" stroke="url(#packetlens-accent)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M10.5 29.5h17" fill="none" stroke="#45bfd0" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M15.4 19.8 19.8 15.7 24.1 18.1" fill="none" stroke="#c7d4e8" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round" opacity="0.75"/>
+  <circle cx="15.4" cy="19.8" r="1.55" fill="#a879e8"/>
+  <circle cx="19.8" cy="15.7" r="1.55" fill="#8291df"/>
+  <circle cx="24.1" cy="18.1" r="1.55" fill="#45bfd0"/>
 </svg>

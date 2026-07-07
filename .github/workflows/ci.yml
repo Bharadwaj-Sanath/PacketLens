@@ -26,11 +26,23 @@ jobs:
       - name: Install backend dependencies
         run: python -m pip install -r backend/requirements-dev.txt
 
-      - name: Compile backend
-        run: python -m compileall -q backend
+      - name: Compile backend and scripts
+        run: python -m compileall -q backend scripts
 
       - name: Run backend tests
         run: python -m pytest backend/tests -q
+
+      - name: Run deterministic release audits
+        run: |
+          python scripts/e3_typography_audit.py
+          python scripts/e3_usability_audit.py
+          python scripts/e4_playback_audit.py
+          python scripts/e5_release_audit.py
+
+      - name: Verify generated demo fixture is reproducible
+        run: |
+          python -m backend.tests.fixtures.generate_synthetic_capture
+          git diff --exit-code -- sample_pcaps/packetlens-demo.pcap frontend/public/demo_capture_response.json
 
   frontend:
     name: Frontend lint and build

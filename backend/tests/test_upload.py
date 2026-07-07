@@ -18,7 +18,7 @@ from backend.app.models.timeline_event import TimelineEvent
 from backend.app.storage.capture_store import CAPTURE_STORE
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-SAMPLE_PCAP = PROJECT_ROOT / "sample_pcaps" / "test.pcap"
+SAMPLE_PCAP = PROJECT_ROOT / "sample_pcaps" / "packetlens-demo.pcap"
 EXPECTED_RESPONSE_KEYS = {
     "capture_id",
     "filename",
@@ -69,13 +69,13 @@ def test_upload_valid_pcap_preserves_response_structure(
     processing = payload["processing"]
     assert processing["is_partial"] is False
     assert processing["limit_reason"] is None
-    assert processing["frames_processed"] == 8
-    assert processing["analyzed_packets"] == 8
-    assert processing["supported_ipv4_packets"] == 8
+    assert processing["frames_processed"] == 48
+    assert processing["analyzed_packets"] == 48
+    assert processing["supported_ipv4_packets"] == 46
     assert processing["supported_ipv6_packets"] == 0
-    assert processing["supported_arp_packets"] == 0
+    assert processing["supported_arp_packets"] == 2
     assert processing["unsupported_frames"] == 0
-    assert processing["frame_breakdown"] == {"IPv4": 8}
+    assert processing["frame_breakdown"] == {"ARP": 2, "IPv4": 46}
     assert processing["unsupported_by_link_type"] == {}
     assert processing["total_wire_bytes"] == payload["capture_summary"]["total_bytes"]
     assert processing["capture_start"] is not None
@@ -83,22 +83,30 @@ def test_upload_valid_pcap_preserves_response_structure(
     assert payload["capture_summary"]["analyzed_bytes"] == payload["capture_summary"]["total_bytes"]
     reconstruction = payload["reconstruction"]
     assert reconstruction["engine_version"] == "2.8-final-reconstruction-regression"
-    assert reconstruction["event_count"] == 6
-    assert reconstruction["flow_event_count"] == 3
-    assert reconstruction["higher_level_event_count"] == 3
-    assert reconstruction["analyzed_packets"] == 8
-    assert reconstruction["linked_packets"] == 8
+    assert reconstruction["event_count"] == 32
+    assert reconstruction["flow_event_count"] == 12
+    assert reconstruction["higher_level_event_count"] == 20
+    assert reconstruction["analyzed_packets"] == 48
+    assert reconstruction["linked_packets"] == 48
     assert reconstruction["evidence_coverage_percent"] == 100.0
-    assert reconstruction["higher_level_linked_packets"] == 6
-    assert reconstruction["higher_level_evidence_coverage_percent"] == 75.0
+    assert reconstruction["higher_level_linked_packets"] == 39
+    assert reconstruction["higher_level_evidence_coverage_percent"] == 81.25
     assert reconstruction["event_type_counts"] == {
-        "flow_observed": 3,
-        "icmp_echo_matched": 1,
-        "tcp_connection_established": 1,
-        "tcp_session_observed": 1,
+        "dns_transaction_matched": 3,
+        "flow_observed": 12,
+        "http_transaction_matched": 1,
+        "icmp_echo_matched": 3,
+        "sip_ack_observed": 1,
+        "sip_call_observed": 1,
+        "sip_dtmf_relay": 1,
+        "sip_transaction_matched": 3,
+        "tcp_connection_closed": 1,
+        "tcp_connection_established": 2,
+        "tcp_connection_reset": 1,
+        "tcp_session_observed": 3,
     }
     assert reconstruction["unlinked_packet_numbers"] == []
-    assert len(payload["events"]) == 6
+    assert len(payload["events"]) == 10
     assert processing["parse_ms"] >= 0
     assert processing["analysis_ms"] >= 0
     assert processing["processing_ms"] >= processing["parse_ms"]
@@ -400,7 +408,7 @@ def test_upload_reports_partial_analysis(
     assert processing["is_partial"] is True
     assert processing["limit_reason"] == "frame_limit"
     assert processing["frames_processed"] == 1
-    assert processing["supported_ipv4_packets"] == 1
+    assert processing["supported_ipv4_packets"] == 0
 
 
 def test_captures_are_isolated_by_capture_id(
@@ -695,7 +703,7 @@ def test_reconstructed_event_and_packet_evidence_endpoints(
     assert packet_response.json()["packet_number"] == packet_number
 
     syn_response = client.get(
-        f"/captures/{capture_id}/packets/3"
+        f"/captures/{capture_id}/packets/5"
     )
     assert syn_response.status_code == 200
     syn_packet = syn_response.json()
@@ -705,10 +713,10 @@ def test_reconstructed_event_and_packet_evidence_endpoints(
     assert syn_packet["tcp_payload_bytes"] == 0
 
     payload_response = client.get(
-        f"/captures/{capture_id}/packets/5"
+        f"/captures/{capture_id}/packets/8"
     )
     assert payload_response.status_code == 200
-    assert payload_response.json()["tcp_payload_bytes"] == 39
+    assert payload_response.json()["tcp_payload_bytes"] == 107
 
 
 def test_unknown_event_and_packet_records_return_not_found(

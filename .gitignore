@@ -20,7 +20,7 @@ dist/
 # Packet captures (real traffic — never push)
 *.pcap
 *.pcapng
-!sample_pcaps/test.pcap
+!sample_pcaps/packetlens-demo.pcap
 private_pcaps/
 
 # Generated / local-only
