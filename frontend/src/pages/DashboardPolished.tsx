@@ -1,7 +1,8 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { ArrowRight, FileUp } from "lucide-react";
+import { ArrowRight, FileUp, X } from "lucide-react";
 
 import UploadZone from "../components/upload/UploadZone";
 import { useAnalysis } from "../hooks/useAnalysis";
@@ -28,6 +29,7 @@ import {
 
 export default function DashboardPolished() {
     const { data, notice, setData } = useAnalysis();
+    const queryClient = useQueryClient();
     const {
         devices: devicesQuery,
         conversations: conversationsQuery,
@@ -66,6 +68,23 @@ export default function DashboardPolished() {
             setSlowUploadNotice(null);
             setLoading(false);
         }
+    }
+
+    async function handleClearAnalysis() {
+        const captureId = data?.capture_id;
+
+        if (captureId) {
+            await queryClient.cancelQueries({
+                queryKey: ["capture", captureId],
+            });
+            queryClient.removeQueries({
+                queryKey: ["capture", captureId],
+            });
+        }
+
+        setError(null);
+        setSlowUploadNotice(null);
+        setData(null);
     }
 
     async function handleSampleCapture() {
@@ -477,6 +496,17 @@ export default function DashboardPolished() {
                         />
 
                         Replace capture
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => void handleClearAnalysis()}
+                        disabled={loading}
+                        className="filled-overview__clear-button"
+                        aria-label="Clear current analysis"
+                        title="Clear current analysis"
+                    >
+                        <X size={16} strokeWidth={1.9} />
                     </button>
                 </div>
             </section>

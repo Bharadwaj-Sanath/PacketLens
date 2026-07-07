@@ -5,8 +5,9 @@ import {
     useState,
     type ReactNode,
 } from "react";
-import { ChevronDown, Search } from "lucide-react";
+import { ChevronDown, RadioTower, Search } from "lucide-react";
 import {
+    Link,
     useLocation,
     useSearchParams,
 } from "react-router-dom";
@@ -562,6 +563,22 @@ function TimelinePageContent() {
                         Raw events
                     </ModeButton>
                 </div>
+            </section>
+
+            <section className="timeline-replay-cta">
+                <div>
+                    <p>VISUAL REPLAY</p>
+                    <h2>Watch communication unfold on the network map</h2>
+                    <span>
+                        Replay uses this capture's timestamps and links every visual
+                        moment back to Timeline evidence.
+                    </span>
+                </div>
+
+                <Link to="/replay">
+                    <RadioTower size={17} />
+                    Open Network Replay
+                </Link>
             </section>
 
             {mode === "reconstructed" ? (

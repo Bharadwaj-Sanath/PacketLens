@@ -5,6 +5,7 @@ import {
     Home,
     Link2,
     Monitor,
+    Radar,
 } from "lucide-react";
 
 export const navigationGroups = [
@@ -18,6 +19,7 @@ export const navigationGroups = [
             { title: "Endpoints", path: "/devices", icon: Monitor },
             { title: "Flows", path: "/connections", icon: Link2 },
             { title: "Timeline", path: "/timeline", icon: Clock3 },
+            { title: "Replay", path: "/replay", icon: Radar },
         ],
     },
     {

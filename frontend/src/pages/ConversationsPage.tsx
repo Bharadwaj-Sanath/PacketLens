@@ -36,11 +36,15 @@ export default function ConversationsPage() {
     const { analysis, conversations } = useCaptureData();
     const [searchParams] = useSearchParams();
 
+    const requestedSource = searchParams.get("source") ?? "";
+    const requestedDestination = searchParams.get("destination") ?? "";
+    const requestedProtocol = searchParams.get("protocol") ?? "all";
+
     const [query, setQuery] = useState(
         searchParams.get("device") ?? ""
     );
 
-    const [protocol, setProtocol] = useState("all");
+    const [protocol, setProtocol] = useState(requestedProtocol);
 
     const [statusFilter, setStatusFilter] =
         useState<StatusFilter>(() =>
@@ -108,10 +112,19 @@ export default function ConversationsPage() {
                     statusFilter === "all" ||
                     status === statusFilter;
 
+                const matchesRequestedPair =
+                    !requestedSource ||
+                    !requestedDestination ||
+                    (conversation.source_ip === requestedSource &&
+                        conversation.destination_ip === requestedDestination) ||
+                    (conversation.source_ip === requestedDestination &&
+                        conversation.destination_ip === requestedSource);
+
                 return (
                     matchesSearch &&
                     matchesProtocol &&
-                    matchesStatus
+                    matchesStatus &&
+                    matchesRequestedPair
                 );
             })
             .sort((a, b) =>
@@ -122,6 +135,8 @@ export default function ConversationsPage() {
         statusFilter,
         protocol,
         query,
+        requestedDestination,
+        requestedSource,
         sortKey,
     ]);
 
