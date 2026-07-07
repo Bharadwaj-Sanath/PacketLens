@@ -11,7 +11,7 @@ from backend.app.analysis.device_profiler import build_device_profiles
 from backend.app.parser.pcap_parser import parse_pcap
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-SAMPLE_PCAP = PROJECT_ROOT / "sample_pcaps" / "test.pcap"
+SAMPLE_PCAP = PROJECT_ROOT / "sample_pcaps" / "packetlens-demo.pcap"
 
 
 def test_parse_valid_pcap() -> None:
@@ -65,8 +65,9 @@ def test_non_ip_frames_do_not_create_blank_endpoints(
     devices = build_device_profiles(parsed_packets)
     conversations = build_conversations(parsed_packets)
 
-    assert len(parsed_packets) == 1
-    assert parsed_packets[0].packet_number == 2
+    assert len(parsed_packets) == 2
+    assert [packet.protocol for packet in parsed_packets] == ["ARP", "DNS-associated"]
+    assert [packet.packet_number for packet in parsed_packets] == [1, 2]
     assert all(device.ip_address for device in devices)
     assert all(conversation.source_ip for conversation in conversations)
     assert all(
@@ -86,7 +87,7 @@ def test_unexpected_parser_error_is_not_misclassified(
         raise RuntimeError("unexpected parser defect")
 
     monkeypatch.setattr(
-        "backend.app.parser.pcap_parser.PcapReader",
+        "backend.app.parser.pcap_parser.RawPcapReader",
         raise_unexpected_error,
     )
 

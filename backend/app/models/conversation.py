@@ -1,4 +1,16 @@
+from typing import Literal
+
 from pydantic import BaseModel
+
+
+ConversationDirection = Literal[
+    "bidirectional",
+    "unidirectional",
+    "multicast",
+    "broadcast",
+    "broadcast-like",
+]
+
 
 class Conversation(BaseModel):
     source_ip: str
@@ -16,3 +28,8 @@ class Conversation(BaseModel):
     end_time: float
 
     duration: float
+
+    # Direction is measured relative to the first observed packet in the flow.
+    forward_packet_count: int = 0
+    reverse_packet_count: int = 0
+    directionality: ConversationDirection = "unidirectional"

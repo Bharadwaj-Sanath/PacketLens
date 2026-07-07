@@ -8,6 +8,8 @@ import { useAnalysis } from "./useAnalysis";
 import {
     getConversations,
     getDevices,
+    getReconstructedEvents,
+    getReconstructionSummary,
     getStory,
     getTimeline,
     isCaptureUnavailableError,
@@ -49,6 +51,22 @@ export function useCaptureData() {
         retry: retryCaptureRequest,
     });
 
+    const reconstruction = useQuery({
+        queryKey: ["capture", captureId, "reconstruction"],
+        queryFn: () => getReconstructionSummary(captureId!),
+        enabled,
+        initialData: data?.reconstruction,
+        retry: retryCaptureRequest,
+    });
+
+    const reconstructedEvents = useQuery({
+        queryKey: ["capture", captureId, "events"],
+        queryFn: () => getReconstructedEvents(captureId!),
+        enabled,
+        initialData: data?.events,
+        retry: retryCaptureRequest,
+    });
+
     const story = useQuery({
         queryKey: ["capture", captureId, "story"],
         queryFn: () => getStory(captureId!),
@@ -68,6 +86,8 @@ export function useCaptureData() {
     const captureUnavailable = [
         devices,
         conversations,
+        reconstruction,
+        reconstructedEvents,
         story,
         timeline,
     ].some(
@@ -104,6 +124,8 @@ export function useCaptureData() {
         notice,
         devices,
         conversations,
+        reconstruction,
+        reconstructedEvents,
         story,
         timeline,
     };

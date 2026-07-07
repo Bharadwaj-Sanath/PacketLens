@@ -2,75 +2,79 @@
 
 ## One-line description
 
-PacketLens is a full-stack PCAP analysis application that converts raw network
-captures into deterministic device, conversation, timeline, and narrative views
-while enforcing bounded parsing and temporary per-capture isolation.
+PacketLens is a full-stack PCAP investigation application that reconstructs
+network activity into flows, protocol events, packet evidence, narrative views,
+and a recorded communication replay.
 
 ## Resume bullets
 
-Use two or three bullets, depending on available space:
-
-- Built PacketLens, a React/TypeScript and FastAPI application that analyzes
-  PCAP/PCAPNG files into capture metrics, device profiles, bidirectional
-  conversations, timelines, plain-language network stories, and reports.
-- Engineered bounded incremental parsing with Scapy, upload/header validation,
-  frame and time limits, non-blocking concurrency control, immediate temporary
-  file cleanup, and expiring random capture IDs for isolated result retrieval.
-- Added deterministic analysis output, evidence-based protocol wording, gzip
-  responses, route-level code splitting, automated backend/frontend CI, and a
-  regression suite covering malformed, oversized, concurrent, expired, and
-  hostile-input cases.
+- Built PacketLens with FastAPI, React, and TypeScript to analyze PCAP/PCAPNG
+  captures into endpoint profiles, bidirectional flows, reconstructed TCP/DNS/
+  ICMP/SIP/HTTP events, packet evidence, reports, and a visual network replay.
+- Engineered bounded incremental parsing across common capture link types with
+  upload/header validation, frame and time limits, raw-file cleanup, temporary
+  capture isolation, explicit unsupported-frame accounting, and deterministic
+  results.
+- Created a 48-frame documentation-safe demo capture and automated backend,
+  frontend, usability, reconstruction, replay, release, and hosted smoke checks.
 
 ## Thirty-second interview explanation
 
-> I built PacketLens to make packet captures easier to investigate without
-> pretending that port metadata proves more than it does. The backend validates
-> PCAP and PCAPNG uploads, parses incrementally under frame and time limits, and
-> builds deterministic summaries, devices, conversations, stories, and timeline
-> data. Each upload gets an expiring random capture ID, raw files are deleted
-> after processing, and the API rejects overload rather than queueing forever.
-> The React frontend turns that output into six investigation views, and the
-> repository includes CI, deployment configuration, and regression tests.
+> I built PacketLens because Wireshark is excellent for experts but a beginner
+> can struggle to turn thousands of frames into a clear sequence of events. The
+> backend reads PCAP and PCAPNG incrementally, decodes supported packet metadata,
+> groups flows, and correlates evidence-backed events such as TCP handshakes,
+> DNS responses, ICMP replies, SIP DTMF, and HTTP transactions. Every event links
+> to packet numbers. The React frontend provides Overview, Endpoints, Flows,
+> Timeline, Replay, Network Story, and Report views while avoiding claims that
+> the capture cannot prove.
 
 ## Strong discussion points
 
+### Why not replace Wireshark?
+
+PacketLens is a guided interpretation layer, not a full dissector suite. It
+helps users understand the capture and then exposes the packet evidence that
+can be verified in Wireshark or TShark.
+
+### What algorithm does it use?
+
+It uses deterministic parsing, tuple-based flow aggregation, protocol-specific
+correlation keys, ordered state machines, and transparent review thresholds.
+It is not a machine-learning malware classifier.
+
 ### Why incremental parsing?
 
-`rdpcap()` loads the entire capture into memory. PacketLens uses `PcapReader` so
-it can stop at a frame limit or deadline and avoid unbounded memory growth.
+Raw capture readers allow PacketLens to stop at a frame limit or deadline and
+avoid loading an unbounded capture into memory.
 
-### Why random capture IDs?
+### Why separate flow evidence and higher-level coverage?
 
-A single global result lets one upload overwrite another. Capture-specific IDs
-separate browser caches and API routes while allowing temporary stateless
-navigation from the frontend.
+Every supported packet can be assigned to a flow even when the capture lacks
+enough evidence to reconstruct a transaction. Reporting the two coverage values
+separately avoids claiming that every packet produced a high-level event.
 
-### Why a single worker?
+### Why one backend worker?
 
-The result store is in process memory. Multiple workers would not share capture
-IDs. The deployment stays single-worker until shared storage and authentication
-are deliberately introduced.
+Results are held in process memory under random expiring capture IDs. Multiple
+workers would not share those result sets. Shared storage and authentication
+would be required before scaling horizontally.
 
-### Why neutral protocol wording?
+### What remains outside scope?
 
-Port 443 suggests HTTPS-associated traffic but does not prove encryption or a
-successfully established application session. PacketLens keeps claims tied to
-observed metadata.
+- encrypted-payload decryption;
+- Wireshark-scale protocol dissectors;
+- arbitrary TCP stream reassembly;
+- authenticated multi-user storage;
+- live capture or active network monitoring;
+- high-volume multi-tenant production operation.
 
-### What would you add next?
+## Repository proof
 
-- authenticated ownership and shared storage for multi-user deployments;
-- IPv6 and ARP analysis;
-- packet pagination or server-side aggregation for very large timelines;
-- richer protocol parsing using payload-aware dissectors;
-- observability, rate limiting, and durable audit logs for production use.
-
-## Proof available in the repository
-
-- synthetic reproducible capture and generated sample response;
-- backend regression tests for parsing, isolation, expiry, limits, overload,
-  determinism, payload size, and wording;
-- complete frontend lint and production build;
-- GitHub Actions workflow;
-- Render Blueprint and health check;
-- phase tags documenting the project's engineering progression.
+- deterministic synthetic PCAP and fully generated offline demo response;
+- parser and reconstruction tests across TCP, DNS, ICMP, fragments, SIP/DTMF,
+  HTTP, CMP, ARP, IPv6, mixed link types, malformed input, and resource limits;
+- exact event-to-packet evidence endpoints;
+- frontend lint and TypeScript production build;
+- usability, replay, release, and six-capture regression scripts;
+- Render Blueprint, deployment documentation, and production smoke test.

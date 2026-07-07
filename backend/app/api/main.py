@@ -14,9 +14,11 @@ from backend.app.config import (
 # ----------------------------------------------
 # Application
 # ----------------------------------------------
+APP_VERSION = "0.2.0"
+
 app = FastAPI(
     title="PacketLens API",
-    version="0.1.0",
+    version=APP_VERSION,
 )
 
 app.add_middleware(
@@ -115,7 +117,7 @@ def root():
     return {
         "application": "PacketLens",
         "status": "running",
-        "version": "0.1.0",
+        "version": APP_VERSION,
     }
 
 

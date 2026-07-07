@@ -60,6 +60,8 @@ function isStoredAnalysis(value: unknown): value is UploadResponse {
         isRecord(value.capture_summary) &&
         Array.isArray(value.devices) &&
         Array.isArray(value.conversations) &&
+        isRecord(value.reconstruction) &&
+        Array.isArray(value.events) &&
         Array.isArray(value.story) &&
         Array.isArray(value.timeline) &&
         isRecord(value.processing)

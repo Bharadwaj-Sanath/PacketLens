@@ -16,7 +16,7 @@
 .story-evidence__kicker {
     color: var(--accent-2);
 
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     line-height: 1;
     letter-spacing: 0.16em;
@@ -39,8 +39,8 @@
 
     color: var(--secondary);
 
-    font-size: 13px;
-    line-height: 1.5;
+    font-size: 15px;
+    line-height: 1.6;
 }
 
 .story-page__layout {
@@ -89,8 +89,8 @@
 
     color: #b2b7c1;
 
-    font-size: 12px;
-    line-height: 1.62;
+    font-size: 14px;
+    line-height: 1.7;
 }
 
 .story-section__content > p + p {
@@ -114,8 +114,8 @@
 
     color: #b7bcc6;
 
-    font-size: 12px;
-    line-height: 1.55;
+    font-size: 14px;
+    line-height: 1.65;
 }
 
 .story-observation__dot {
@@ -170,7 +170,7 @@
 
     color: #c7cbd2;
 
-    font-size: 11px;
+    font-size: 13px;
     line-height: 1.3;
 }
 
@@ -312,7 +312,7 @@
 .story-shortcut__label {
     color: #8d94a2;
 
-    font-size: 10px;
+    font-size: 12px;
     line-height: 1.3;
 }
 
@@ -349,7 +349,7 @@
 
     color: #e8eaee;
 
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 560;
 
     transition:
@@ -444,4 +444,71 @@
     .story-shortcut__value {
         font-size: 17px;
     }
+}
+
+/* Reconstructed event highlights */
+
+.story-reconstruction-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin-top: 16px;
+}
+
+.story-reconstruction-more {
+    display: inline-flex;
+    margin-top: 13px;
+    color: #79ddea;
+    font-size: 13px;
+    font-weight: 580;
+    line-height: 1.4;
+}
+
+.story-reconstruction-more:hover {
+    color: #b3f5fb;
+}
+
+.story-reconstruction-evidence {
+    margin-top: 18px;
+}
+
+.story-reconstruction-empty {
+    margin-top: 12px;
+    border: 1px dashed rgba(148, 163, 184, 0.2);
+    border-radius: 11px;
+    background: rgba(255, 255, 255, 0.015);
+    padding: 13px 14px;
+    color: #9da6b3;
+}
+
+.story-reconstruction-anchor,
+.story-reconstruction-evidence {
+    scroll-margin-top: 16px;
+}
+
+.story-reconstruction-navigation {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.story-reconstruction-navigation button {
+    display: inline-flex;
+    min-height: 38px;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 9px;
+    background: rgba(13, 19, 29, 0.8);
+    padding: 0 14px;
+    color: #dfe3e8;
+    font-size: 13px;
+    font-weight: 560;
+}
+
+.story-reconstruction-navigation button:hover {
+    border-color: rgba(34, 211, 238, 0.42);
+    background: rgba(34, 211, 238, 0.05);
 }

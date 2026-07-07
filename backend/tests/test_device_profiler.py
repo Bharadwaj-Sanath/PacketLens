@@ -4,7 +4,7 @@ from backend.app.parser.pcap_parser import parse_pcap
 
 def main():
 
-    packets = parse_pcap("sample_pcaps/test.pcap")
+    packets = parse_pcap("sample_pcaps/packetlens-demo.pcap")
 
     profiles = build_device_profiles(packets)
 

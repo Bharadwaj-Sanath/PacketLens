@@ -1,80 +1,76 @@
 # PacketLens deployment
 
-PacketLens is configured as a two-service Render Blueprint:
+PacketLens uses a two-service Render Blueprint:
 
-- `packetlens-web`: a static Vite site
-- `packetlens-api`: a single-worker FastAPI web service
+- `packetlens-web`: static Vite frontend
+- `packetlens-api`: one-worker FastAPI service
 
-Current public deployment:
+Deployment targets:
 
 - Frontend: `https://packetlens-web.onrender.com`
 - API: `https://packetlens-api.onrender.com`
 
-The Blueprint wires the frontend and backend hostnames into each other, applies
-frontend security headers, enables SPA rewrites, and configures `/healthz` as
-the backend health check.
+## Blueprint deployment
 
-## Deploy from GitHub
+1. Push the verified repository to GitHub.
+2. In Render, create or update the Blueprint from `render.yaml`.
+3. Confirm the API uses the start command:
 
-1. Push the sanitized repository to GitHub.
-2. In Render, create a **Blueprint** and select the repository.
-3. Review the two services detected from `render.yaml`.
-4. Deploy the Blueprint.
-5. Open the frontend URL and upload `sample_pcaps/test.pcap`.
-6. Verify the backend directly at `https://<api-host>/healthz`.
+   ```text
+   uvicorn backend.app.api.main:app --host 0.0.0.0 --port $PORT --workers 1
+   ```
 
-The service names in `render.yaml` may be changed before the first deploy when
-those names are already used in the Render workspace. Keep the `fromService`
-references synchronized with any name changes.
+4. Confirm the static service publishes `frontend/dist` and rewrites all routes
+   to `/index.html`.
+5. Deploy both services.
+6. Verify `/healthz`, load the built-in demo, upload
+   `sample_pcaps/packetlens-demo.pcap`, and run `scripts/release_smoke.py`.
 
-## Why the backend uses one worker
+## Why one API worker
 
-Capture results are intentionally temporary and stored in process memory. The
-backend start command therefore uses `--workers 1`. Multiple workers would each
-hold a different capture store, causing follow-up requests to intermittently
-return `404` for valid capture IDs.
-
-## Free-service behavior
-
-Render free web services can sleep when idle and use an ephemeral filesystem.
-PacketLens does not depend on persistent local files: raw uploads are deleted
-after analysis and result data is intentionally temporary. A backend restart or
-sleep cycle invalidates old capture IDs, and the frontend asks the user to
-upload the capture again.
-
-For current free-tier limits and cold-start behavior, check Render's official
-free-instance documentation before deployment.
+Capture results are stored in process memory. Multiple workers would not share
+capture IDs, so follow-up endpoint requests could reach the wrong worker.
 
 ## Environment variables
 
 | Variable | Default | Purpose |
 | --- | ---: | --- |
-| `PACKETLENS_CORS_ORIGINS` | local Vite origins | Comma-separated HTTP(S) frontend origins. Host-only Render values are normalized to HTTPS. |
-| `PACKETLENS_MAX_UPLOAD_MB` | `50` | Maximum uploaded capture size. |
-| `PACKETLENS_MAX_CAPTURE_FRAMES` | `25000` | Maximum frames read from one capture. |
-| `PACKETLENS_MAX_PARSE_SECONDS` | `15` | Parsing deadline in seconds. |
-| `PACKETLENS_MAX_CONCURRENT_ANALYSES` | `1` | Simultaneous capture analyses. |
-| `PACKETLENS_CAPTURE_TTL_SECONDS` | `1800` | In-memory result lifetime. |
-| `PACKETLENS_MAX_STORED_CAPTURES` | `5` | Maximum temporary result sets. |
+| `PACKETLENS_CORS_ORIGINS` | local Vite origins | Comma-separated allowed frontend origins. |
+| `PACKETLENS_MAX_UPLOAD_MB` | `50` | Maximum capture file size. |
+| `PACKETLENS_MAX_CAPTURE_FRAMES` | `25000` | Maximum frames processed. |
+| `PACKETLENS_MAX_PARSE_SECONDS` | `15` | Parsing deadline. |
+| `PACKETLENS_MAX_CONCURRENT_ANALYSES` | `1` | Simultaneous analyses. |
+| `PACKETLENS_CAPTURE_TTL_SECONDS` | `1800` | Result lifetime. |
+| `PACKETLENS_MAX_STORED_CAPTURES` | `5` | Maximum stored result sets. |
 | `VITE_API_URL` | local API URL | Explicit frontend API base URL. |
-| `VITE_API_HOST` | unset locally | Host-only API value supplied by Render. |
+| `VITE_API_HOST` | unset locally | Host supplied by Render Blueprint. |
 
-## Local production-style check
+## Local production preview
 
-Run the backend from the repository root:
+Terminal 1, repository root:
 
-```bash
-python -m uvicorn backend.app.api.main:app --host 127.0.0.1 --port 8000
+```powershell
+$env:PACKETLENS_CORS_ORIGINS = "http://127.0.0.1:4173"
+& ".\backend\.venv\Scripts\python.exe" -m uvicorn backend.app.api.main:app `
+    --host 127.0.0.1 --port 8000 --workers 1
 ```
 
-Build and preview the frontend:
+Terminal 2:
 
-```bash
-cd frontend
+```powershell
+Set-Location frontend
+$env:VITE_API_URL = "http://127.0.0.1:8000"
 npm ci
 npm run build
 npm run preview -- --host 127.0.0.1 --port 4173
 ```
 
-Then run the [production-style smoke test](smoke-test.md) from the repository
-root.
+Terminal 3:
+
+```powershell
+& ".\backend\.venv\Scripts\python.exe" .\scripts\release_smoke.py
+```
+
+The smoke test prints API parsing, analysis, processing, total, and client wall
+clock timings. Hosted wall time can include network delay and a cold start; do
+not compare it directly with local parser time.

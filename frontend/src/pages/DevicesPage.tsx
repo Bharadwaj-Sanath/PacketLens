@@ -1,14 +1,17 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Search } from "lucide-react";
 
 import PageState from "../components/common/PageState";
 import { useCaptureData } from "../hooks/useCaptureData";
 import type { Conversation, Device } from "../types/analysis";
+import { getMostActiveDevices } from "../utils/captureInsights";
 import {
     formatBytes,
+    formatCount,
     formatDuration,
     formatNumber,
+    formatPercentage,
 } from "../utils/format";
 
 type SortKey =
@@ -19,7 +22,8 @@ type SortKey =
     | "ip";
 
 const INITIAL_VISIBLE_ROWS = 10;
-const DEFAULT_PAGE_SIZE = 25;
+const DEFAULT_PAGE_SIZE = 10;
+const ALL_ROWS = 1_000_000;
 
 export default function DevicesPage() {
     const {
@@ -48,6 +52,8 @@ export default function DevicesPage() {
     const [pageSize, setPageSize] =
         useState(DEFAULT_PAGE_SIZE);
 
+    const profileRef = useRef<HTMLDivElement | null>(null);
+
     const deviceList = useMemo(
         () => devices.data ?? [],
         [devices.data]
@@ -63,8 +69,7 @@ export default function DevicesPage() {
             deviceList.reduce(
                 (total, device) =>
                     total +
-                    device.bytes_sent +
-                    device.bytes_received,
+                    device.bytes_observed,
                 0
             ),
         [deviceList]
@@ -150,11 +155,21 @@ export default function DevicesPage() {
             selectedDevice,
         ]);
 
+    useEffect(() => {
+        if (!selectedDevice) {
+            return;
+        }
+
+        profileRef.current?.scrollTo({
+            top: 0,
+            behavior: "smooth",
+        });
+    }, [selectedDevice]);
+
     if (!analysis) {
         return (
             <PageState title="Upload a capture first">
-                Devices are built from the
-                latest uploaded PCAP.
+                Observed address entities are built from the latest uploaded capture.
             </PageState>
         );
     }
@@ -183,17 +198,15 @@ export default function DevicesPage() {
                 </p>
 
                 <h1 className="devices-page__title">
-                    Devices
+                    Observed address entities
                 </h1>
 
                 <p className="devices-page__description">
                     {formatNumber(
                         deviceList.length
                     )}{" "}
-                    discovered hosts from{" "}
-                    {analysis.filename}. Select a
-                    row to inspect traffic and
-                    activity.
+                    address entit{deviceList.length === 1 ? "y" : "ies"} identified in analyzed frames from{" "}
+                    {analysis.filename}. Select a row to inspect traffic and activity.
                 </p>
             </header>
 
@@ -218,12 +231,10 @@ export default function DevicesPage() {
                 pageSize={pageSize}
                 setPageSize={(next) => {
                     setPageSize(next);
-
                     setVisibleRows(
-                        Math.min(
-                            INITIAL_VISIBLE_ROWS,
-                            next
-                        )
+                        next === ALL_ROWS
+                            ? filteredDevices.length
+                            : next
                     );
                 }}
             />
@@ -231,7 +242,7 @@ export default function DevicesPage() {
             <div className="devices-page__layout">
                 <section className="devices-table-card">
                     <div className="devices-table__header">
-                        <span>DEVICE</span>
+                        <span>ADDRESS</span>
                         <span>SCOPE</span>
                         <span>PROTOCOLS</span>
 
@@ -246,7 +257,7 @@ export default function DevicesPage() {
                         {filteredDevices.length ===
                         0 ? (
                             <div className="devices-table__empty">
-                                No devices match
+                                No address entities match
                                 the current
                                 filters.
                             </div>
@@ -274,11 +285,21 @@ export default function DevicesPage() {
                                             totalTraffic={
                                                 totalTraffic
                                             }
-                                            onSelect={() =>
+                                            onSelect={() => {
                                                 setSelectedIp(
                                                     device.ip_address
-                                                )
-                                            }
+                                                );
+
+                                                if (window.innerWidth <= 980) {
+                                                    window.setTimeout(
+                                                        () => profileRef.current?.scrollIntoView({
+                                                            behavior: "smooth",
+                                                            block: "start",
+                                                        }),
+                                                        0
+                                                    );
+                                                }
+                                            }}
                                         />
                                     )
                                 )
@@ -295,10 +316,11 @@ export default function DevicesPage() {
                                 )
                             )}{" "}
                             of{" "}
-                            {formatNumber(
-                                filteredDevices.length
-                            )}{" "}
-                            devices
+                            {formatCount(
+                                filteredDevices.length,
+                                "address entity",
+                                "address entities"
+                            )}
                         </p>
 
                         {remainingRows > 0 && (
@@ -327,11 +349,12 @@ export default function DevicesPage() {
                     {devices.isFetching && (
                         <p className="devices-table__refreshing">
                             Refreshing full
-                            device profiles...
+                            address profiles...
                         </p>
                     )}
                 </section>
 
+                <div ref={profileRef} className="devices-page__profile-anchor">
                 <DeviceProfile
                     device={selectedDevice}
                     totalTraffic={
@@ -342,6 +365,7 @@ export default function DevicesPage() {
                         selectedConversations
                     }
                 />
+                </div>
             </div>
         </div>
     );
@@ -425,7 +449,7 @@ function DeviceToolbar({
                     )
                 }
                 className="devices-toolbar__control"
-                aria-label="Sort devices"
+                aria-label="Sort endpoints"
             >
                 <option value="traffic">
                     Sort by traffic
@@ -460,17 +484,10 @@ function DeviceToolbar({
                 className="devices-toolbar__control devices-toolbar__control--rows"
                 aria-label="Rows per page"
             >
-                <option value={25}>
-                    Show 25
-                </option>
-
-                <option value={50}>
-                    Show 50
-                </option>
-
-                <option value={100}>
-                    Show 100
-                </option>
+                <option value={10}>Show 10</option>
+                <option value={25}>Show 25</option>
+                <option value={50}>Show 50</option>
+                <option value={ALL_ROWS}>Show all</option>
             </select>
         </div>
     );
@@ -487,22 +504,15 @@ function DeviceRow({
     totalTraffic: number;
     onSelect(): void;
 }) {
-    const bytes =
-        device.bytes_sent +
-        device.bytes_received;
-
-    const packets =
-        device.packets_sent +
-        device.packets_received;
+    const bytes = device.bytes_observed;
+    const packets = device.packets_observed;
 
     const share =
         (bytes /
             Math.max(totalTraffic, 1)) *
         100;
 
-    const scope = getDeviceScope(
-        device.ip_address
-    );
+    const scope = formatEndpointKind(device.endpoint_kind);
 
     return (
         <button
@@ -568,12 +578,7 @@ function DeviceRow({
                 </span>
 
                 <span className="devices-row__share">
-                    {share.toFixed(
-                        share >= 10
-                            ? 0
-                            : 1
-                    )}
-                    %
+                    {formatPercentage(share)}
                 </span>
             </div>
         </button>
@@ -594,7 +599,7 @@ function DeviceProfile({
     if (!device) {
         return (
             <aside className="device-profile device-profile--empty">
-                Select a device to inspect
+                Select an endpoint to inspect
                 traffic direction, ports,
                 protocols, and observed
                 activity.
@@ -602,13 +607,8 @@ function DeviceProfile({
         );
     }
 
-    const bytes =
-        device.bytes_sent +
-        device.bytes_received;
-
-    const packets =
-        device.packets_sent +
-        device.packets_received;
+    const bytes = device.bytes_observed;
+    const packets = device.packets_observed;
 
     const share = (
         (bytes /
@@ -629,28 +629,20 @@ function DeviceProfile({
         0
     );
 
-    const scope = getDeviceScope(
-        device.ip_address
+    const scope = formatEndpointKind(device.endpoint_kind);
+
+    const mostActiveDevices = getMostActiveDevices(allDevices);
+    const isMostActive = mostActiveDevices.some(
+        (candidate) => candidate.ip_address === device.ip_address
     );
-
-    const mostActiveDevice = [
-        ...allDevices,
-    ].sort(
-        (a, b) =>
-            b.packets_sent +
-            b.packets_received -
-            (a.packets_sent +
-                a.packets_received)
-    )[0];
-
-    const isMostActive =
-        mostActiveDevice?.ip_address ===
-        device.ip_address;
+    const isTiedMostActive = mostActiveDevices.length > 1;
+    const arpOnly =
+        device.protocols.length === 1 && device.protocols[0] === "ARP";
 
     return (
         <aside className="device-profile">
             <p className="device-profile__kicker">
-                SELECTED DEVICE
+                SELECTED ENDPOINT
             </p>
 
             <h2 className="device-profile__address">
@@ -664,7 +656,7 @@ function DeviceProfile({
 
                 {isMostActive && (
                     <span className="device-profile__badge device-profile__badge--active">
-                        Most active
+                        {isTiedMostActive ? "Joint most active" : "Most active"}
                     </span>
                 )}
             </div>
@@ -676,21 +668,25 @@ function DeviceProfile({
 
                 <div className="device-profile__metrics">
                     <ProfileLine
-                        label="Packets"
+                        label="Frames involving this address"
                         value={formatNumber(
                             packets
                         )}
                     />
 
                     <ProfileLine
-                        label="Bytes"
+                        label="Bytes involving this address"
                         value={formatBytes(
                             bytes
                         )}
                     />
 
                     <ProfileLine
-                        label="Sent / received"
+                        label={
+                            arpOnly
+                                ? "ARP source / target appearances"
+                                : "Source-IP / destination-IP appearances"
+                        }
                         value={`${formatNumber(
                             device.packets_sent
                         )} / ${formatNumber(
@@ -699,8 +695,8 @@ function DeviceProfile({
                     />
 
                     <ProfileLine
-                        label="Endpoint activity share"
-                        value={`${share}%`}
+                        label="Share of endpoint-attributed bytes"
+                        value={formatPercentage(Number(share))}
                     />
 
                     <ProfileLine
@@ -783,10 +779,10 @@ function DeviceProfile({
                     className="device-profile__button device-profile__button--secondary"
                 >
                     View{" "}
-                    {formatNumber(
-                        conversations.length
-                    )}{" "}
-                    connections
+                    {formatCount(
+                        conversations.length,
+                        "flow"
+                    )}
                 </Link>
 
                 <Link
@@ -822,21 +818,10 @@ function compareDevices(
     b: Device,
     sortKey: SortKey
 ) {
-    const trafficA =
-        a.bytes_sent +
-        a.bytes_received;
-
-    const trafficB =
-        b.bytes_sent +
-        b.bytes_received;
-
-    const packetsA =
-        a.packets_sent +
-        a.packets_received;
-
-    const packetsB =
-        b.packets_sent +
-        b.packets_received;
+    const trafficA = a.bytes_observed;
+    const trafficB = b.bytes_observed;
+    const packetsA = a.packets_observed;
+    const packetsB = b.packets_observed;
 
     if (sortKey === "traffic") {
         return trafficB - trafficA;
@@ -885,13 +870,13 @@ function getProtocolTone(
     const normalized =
         protocol.toUpperCase();
 
-    if (normalized === "DNS") {
+    if (normalized.includes("DNS")) {
         return "cyan";
     }
 
     if (
-        normalized === "HTTPS" ||
-        normalized === "TLS"
+        normalized.includes("HTTPS") ||
+        normalized.includes("TLS")
     ) {
         return "purple";
     }
@@ -903,28 +888,20 @@ function getProtocolTone(
     return "slate";
 }
 
-function getDeviceScope(ip: string) {
-    if (
-        /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(
-            ip
-        )
-    ) {
-        return "Internal";
-    }
+function formatEndpointKind(kind: string) {
+    const labels: Record<string, string> = {
+        loopback: "Loopback",
+        multicast: "Multicast",
+        broadcast: "Broadcast",
+        "broadcast-like": "Broadcast-like",
+        internal: "Internal",
+        public: "Public-range IP",
+        "link-local": "Link-local",
+        reserved: "Reserved",
+        documentation: "Documentation",
+        unspecified: "Unspecified",
+        unknown: "Unknown",
+    };
 
-    if (
-        /^(127\.|169\.254\.)/.test(
-            ip
-        )
-    ) {
-        return "Local";
-    }
-
-    if (
-        /^(224\.|239\.)/.test(ip)
-    ) {
-        return "Multicast";
-    }
-
-    return "External";
+    return labels[kind] ?? kind;
 }

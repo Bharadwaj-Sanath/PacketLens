@@ -1,11 +1,13 @@
 import {
     useEffect,
     useMemo,
+    useRef,
     useState,
     type ReactNode,
 } from "react";
-import { ChevronDown, Search } from "lucide-react";
+import { ChevronDown, RadioTower, Search } from "lucide-react";
 import {
+    Link,
     useLocation,
     useSearchParams,
 } from "react-router-dom";
@@ -13,18 +15,28 @@ import {
 import "./TimelinePage.css";
 
 import PageState from "../components/common/PageState";
+import EventEvidencePanel from "../components/reconstruction/EventEvidencePanel";
+import ReconstructedEventCard from "../components/reconstruction/ReconstructedEventCard";
 import { useCaptureData } from "../hooks/useCaptureData";
-import type { TimelineEvent } from "../types/analysis";
+import type {
+    ReconstructedEvent,
+    TimelineEvent,
+} from "../types/analysis";
 import {
+    formatCount,
     formatNumber,
+    formatPercentage,
     formatTimestamp,
 } from "../utils/format";
 import {
     getTimelineEventDescription,
     getTimelineEventTitle,
 } from "../utils/timelinePresentation";
+import {
+    isMeaningfulReconstructedEvent,
+} from "../utils/reconstructionPresentation";
 
-type TimelineMode = "summary" | "raw";
+type TimelineMode = "reconstructed" | "summary" | "raw";
 
 type TimelineWindow = {
     key: string;
@@ -35,6 +47,7 @@ type TimelineWindow = {
 
 const WINDOW_SECONDS = 30;
 const RAW_PAGE_SIZE = 120;
+const RECONSTRUCTED_PAGE_SIZE = 80;
 
 function getRequestedWindowKey(
     requestedWindowStart: number | null
@@ -74,7 +87,12 @@ export default function TimelinePage() {
 }
 
 function TimelinePageContent() {
-    const { analysis, timeline } = useCaptureData();
+    const {
+        analysis,
+        reconstruction,
+        reconstructedEvents,
+        timeline,
+    } = useCaptureData();
 
     const [searchParams] = useSearchParams();
 
@@ -86,6 +104,9 @@ function TimelinePageContent() {
 
     const requestedWindowStartValue =
         searchParams.get("windowStart");
+
+    const requestedEventId =
+        searchParams.get("eventId");
 
     const requestedWindowStart =
         requestedWindowStartValue === null
@@ -105,17 +126,33 @@ function TimelinePageContent() {
     );
 
     const [mode, setMode] =
-        useState<TimelineMode>(
-            requestedWindowStart !== null &&
-                Number.isFinite(
-                    requestedWindowStart
-                )
-                ? "summary"
-                : searchParams.get("mode") ===
-                    "raw"
-                  ? "raw"
-                  : "summary"
-        );
+        useState<TimelineMode>(() => {
+            if (
+                requestedWindowStart !== null &&
+                Number.isFinite(requestedWindowStart)
+            ) {
+                return "summary";
+            }
+
+            if (requestedEventId) {
+                return "reconstructed";
+            }
+
+            const requestedMode = searchParams.get("mode");
+            if (
+                requestedMode === "raw" ||
+                requestedMode === "summary" ||
+                requestedMode === "reconstructed"
+            ) {
+                return requestedMode;
+            }
+
+            return analysis?.events.some(
+                isMeaningfulReconstructedEvent
+            )
+                ? "reconstructed"
+                : "summary";
+        });
 
     const [expandedGroup, setExpandedGroup] =
         useState<string | null>(() =>
@@ -130,6 +167,16 @@ function TimelinePageContent() {
     ] = useState(RAW_PAGE_SIZE);
 
     const [
+        visibleReconstructedEvents,
+        setVisibleReconstructedEvents,
+    ] = useState(RECONSTRUCTED_PAGE_SIZE);
+
+    const [
+        selectedReconstructedEvent,
+        setSelectedReconstructedEvent,
+    ] = useState<ReconstructedEvent | null>(null);
+
+    const [
         selectedRawWindow,
         setSelectedRawWindow,
     ] = useState<TimelineWindow | null>(
@@ -141,19 +188,35 @@ function TimelinePageContent() {
         [timeline.data]
     );
 
+    const reconstructionSummary =
+        reconstruction.data ?? analysis?.reconstruction;
+
+    const allReconstructedEvents = useMemo(
+        () => reconstructedEvents.data ?? [],
+        [reconstructedEvents.data]
+    );
+
+    const meaningfulReconstructedEvents = useMemo(
+        () =>
+            allReconstructedEvents.filter(
+                isMeaningfulReconstructedEvent
+            ),
+        [allReconstructedEvents]
+    );
+
     const protocols = useMemo(
         () =>
             [
-                ...new Set(
-                    events.map(
-                        (event) =>
-                            event.protocol
-                    )
-                ),
+                ...new Set([
+                    ...events.map((event) => event.protocol),
+                    ...meaningfulReconstructedEvents.map(
+                        (event) => event.protocol
+                    ),
+                ]),
             ]
                 .filter(Boolean)
                 .sort(),
-        [events]
+        [events, meaningfulReconstructedEvents]
     );
 
     const firstTimestamp = useMemo(
@@ -191,7 +254,7 @@ function TimelinePageContent() {
                     protocol;
 
             /*
-             * Conversations are bidirectional.
+             * Flows may be bidirectional, unidirectional, multicast, or broadcast.
              * Include events flowing in either direction.
              */
             const matchesEndpoints =
@@ -219,6 +282,28 @@ function TimelinePageContent() {
         requestedDestination,
         requestedSource,
     ]);
+
+    const filteredReconstructedEvents = useMemo(() => {
+        const normalizedQuery = query.trim().toLowerCase();
+
+        return meaningfulReconstructedEvents.filter((event) => {
+            const searchable = `
+                ${event.title}
+                ${event.summary}
+                ${event.source_ip}
+                ${event.destination_ip}
+                ${event.protocol}
+                ${event.category}
+                ${event.event_type}
+            `.toLowerCase();
+
+            const matchesQuery = searchable.includes(normalizedQuery);
+            const matchesProtocol =
+                protocol === "all" || event.protocol === protocol;
+
+            return matchesQuery && matchesProtocol;
+        });
+    }, [meaningfulReconstructedEvents, protocol, query]);
 
     const groups = useMemo(
         () =>
@@ -269,6 +354,19 @@ function TimelinePageContent() {
         requestedWindowStart,
     ]);
 
+    const requestedReconstructedEvent = useMemo(
+        () =>
+            requestedEventId
+                ? meaningfulReconstructedEvents.find(
+                      (event) => event.event_id === requestedEventId
+                  ) ?? null
+                : null,
+        [meaningfulReconstructedEvents, requestedEventId]
+    );
+
+    const activeReconstructedEvent =
+        selectedReconstructedEvent ?? requestedReconstructedEvent;
+
     const maxGroupEvents = useMemo(
         () =>
             Math.max(
@@ -300,6 +398,10 @@ function TimelinePageContent() {
         setVisibleRawEvents(
             RAW_PAGE_SIZE
         );
+        setVisibleReconstructedEvents(
+            RECONSTRUCTED_PAGE_SIZE
+        );
+        setSelectedReconstructedEvent(null);
     }
 
     function openRawWindow(
@@ -334,12 +436,13 @@ function TimelinePageContent() {
                 </h1>
 
                 <p className="timeline-page__description">
-                    {formatNumber(
-                        events.length
-                    )}{" "}
-                    events grouped into meaningful
-                    activity windows. Summary mode is
-                    the default.
+                    {formatCount(events.length, "packet event")} and{" "}
+                    {formatCount(
+                        meaningfulReconstructedEvents.length,
+                        "higher-level reconstructed event"
+                    )}. Use reconstructed mode for sessions and transactions,
+                    summary mode for activity density, or raw mode for individual
+                    parsed packet records.
                 </p>
             </header>
 
@@ -369,6 +472,10 @@ function TimelinePageContent() {
                             setVisibleRawEvents(
                                 RAW_PAGE_SIZE
                             );
+                            setVisibleReconstructedEvents(
+                                RECONSTRUCTED_PAGE_SIZE
+                            );
+                            setSelectedReconstructedEvent(null);
                         }}
                         placeholder="Search event, IP, or description"
                         aria-label="Search timeline"
@@ -394,6 +501,10 @@ function TimelinePageContent() {
                         setVisibleRawEvents(
                             RAW_PAGE_SIZE
                         );
+                        setVisibleReconstructedEvents(
+                            RECONSTRUCTED_PAGE_SIZE
+                        );
+                        setSelectedReconstructedEvent(null);
                     }}
                     className="timeline-toolbar__protocol"
                     aria-label="Filter timeline by protocol"
@@ -418,6 +529,13 @@ function TimelinePageContent() {
                     className="timeline-toolbar__modes"
                     aria-label="Timeline display mode"
                 >
+                    <ModeButton
+                        active={mode === "reconstructed"}
+                        onClick={() => changeMode("reconstructed")}
+                    >
+                        Reconstructed
+                    </ModeButton>
+
                     <ModeButton
                         active={
                             mode ===
@@ -447,7 +565,50 @@ function TimelinePageContent() {
                 </div>
             </section>
 
-            {mode === "summary" ? (
+            <section className="timeline-replay-cta">
+                <div>
+                    <p>VISUAL REPLAY</p>
+                    <h2>Watch communication unfold on the network map</h2>
+                    <span>
+                        Replay uses this capture's timestamps and links every visual
+                        moment back to Timeline evidence.
+                    </span>
+                </div>
+
+                <Link to="/replay">
+                    <RadioTower size={17} />
+                    Open Network Replay
+                </Link>
+            </section>
+
+            {mode === "reconstructed" ? (
+                <ReconstructedTimeline
+                    captureId={analysis.capture_id}
+                    events={filteredReconstructedEvents}
+                    higherLevelEventCount={
+                        reconstructionSummary?.higher_level_event_count ?? 0
+                    }
+                    higherLevelLinkedPackets={
+                        reconstructionSummary?.higher_level_linked_packets ?? 0
+                    }
+                    higherLevelCoveragePercent={
+                        reconstructionSummary
+                            ?.higher_level_evidence_coverage_percent ?? 0
+                    }
+                    visibleCount={visibleReconstructedEvents}
+                    selectedEvent={activeReconstructedEvent}
+                    onSelect={setSelectedReconstructedEvent}
+                    onCloseEvidence={() =>
+                        setSelectedReconstructedEvent(null)
+                    }
+                    onLoadMore={() =>
+                        setVisibleReconstructedEvents(
+                            (current) =>
+                                current + RECONSTRUCTED_PAGE_SIZE
+                        )
+                    }
+                />
+            ) : mode === "summary" ? (
                 <SummaryTimeline
                     groups={groups}
                     maxGroupEvents={
@@ -511,13 +672,147 @@ function TimelinePageContent() {
                 />
             )}
 
-            {timeline.isFetching && (
+            {(timeline.isFetching || reconstructedEvents.isFetching) && (
                 <p className="timeline-page__refreshing">
-                    Refreshing full
-                    timeline...
+                    Refreshing full timeline and reconstructed evidence...
                 </p>
             )}
         </div>
+    );
+}
+
+function ReconstructedTimeline({
+    captureId,
+    events,
+    higherLevelEventCount,
+    higherLevelLinkedPackets,
+    higherLevelCoveragePercent,
+    visibleCount,
+    selectedEvent,
+    onSelect,
+    onCloseEvidence,
+    onLoadMore,
+}: {
+    captureId: string | null;
+    events: ReconstructedEvent[];
+    higherLevelEventCount: number;
+    higherLevelLinkedPackets: number;
+    higherLevelCoveragePercent: number;
+    visibleCount: number;
+    selectedEvent: ReconstructedEvent | null;
+    onSelect(event: ReconstructedEvent): void;
+    onCloseEvidence(): void;
+    onLoadMore(): void;
+}) {
+    const visibleEvents = events.slice(0, visibleCount);
+    const remainingEvents = Math.max(events.length - visibleEvents.length, 0);
+    const nextEventCount = Math.min(
+        RECONSTRUCTED_PAGE_SIZE,
+        remainingEvents
+    );
+    const evidenceRef = useRef<HTMLDivElement | null>(null);
+
+    useEffect(() => {
+        if (!selectedEvent) {
+            return;
+        }
+
+        evidenceRef.current?.scrollTo({
+            top: 0,
+            behavior: "smooth",
+        });
+
+        if (window.innerWidth <= 980) {
+            evidenceRef.current?.scrollIntoView({
+                behavior: "smooth",
+                block: "start",
+            });
+        }
+    }, [selectedEvent]);
+
+    return (
+        <section className="timeline-reconstruction">
+            <div className="timeline-reconstruction__summary">
+                <div>
+                    <span>MATCHING HIGHER-LEVEL EVENTS</span>
+                    <strong>{formatNumber(events.length)}</strong>
+                </div>
+                <div>
+                    <span>TOTAL HIGHER-LEVEL EVENTS</span>
+                    <strong>{formatNumber(higherLevelEventCount)}</strong>
+                </div>
+                <div>
+                    <span>HIGHER-LEVEL LINKED PACKETS</span>
+                    <strong>{formatNumber(higherLevelLinkedPackets)}</strong>
+                </div>
+                <div>
+                    <span>HIGHER-LEVEL PACKET COVERAGE</span>
+                    <strong>
+                        {formatPercentage(higherLevelCoveragePercent)}
+                    </strong>
+                </div>
+            </div>
+
+            {events.length === 0 ? (
+                <div className="timeline-empty-state timeline-reconstruction__empty">
+                    No higher-level reconstructed events match the current
+                    filters. Flow observations and individual packet records
+                    remain available in Summary and Raw events modes.
+                </div>
+            ) : (
+                <div className="timeline-reconstruction__layout">
+                    <div className="timeline-reconstruction__list">
+                        {visibleEvents.map((event) => (
+                            <ReconstructedEventCard
+                                key={event.event_id}
+                                event={event}
+                                selected={
+                                    selectedEvent?.event_id === event.event_id
+                                }
+                                onSelect={onSelect}
+                            />
+                        ))}
+
+                        {visibleEvents.length < events.length && (
+                            <button
+                                type="button"
+                                onClick={onLoadMore}
+                                className="timeline-reconstruction__load-more"
+                            >
+                                Load {formatNumber(nextEventCount)} more reconstructed events ·{" "}
+                                {formatNumber(visibleEvents.length)} of{" "}
+                                {formatNumber(events.length)} shown
+                            </button>
+                        )}
+                    </div>
+
+                    <div
+                        ref={evidenceRef}
+                        className="timeline-reconstruction__evidence"
+                    >
+                        {selectedEvent ? (
+                            <EventEvidencePanel
+                                key={selectedEvent.event_id}
+                                captureId={captureId}
+                                event={selectedEvent}
+                                onClose={onCloseEvidence}
+                            />
+                        ) : (
+                            <div className="timeline-reconstruction__placeholder">
+                                <p>EVENT EVIDENCE</p>
+                                <h3>Select a reconstructed event</h3>
+                                <span>
+                                    Inspect its summary, classification scope,
+                                    reconstructed fields, supporting packet
+                                    numbers, payload evidence, and parsed packet
+                                    records.
+                                </span>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
+        </section>
     );
 }
 
@@ -540,7 +835,7 @@ function SummaryTimeline({
         <section className="timeline-summary-card">
             {groups.length === 0 ? (
                 <div className="timeline-empty-state">
-                    No timeline windows match
+                    No timeline buckets match
                     the current filters.
                 </div>
             ) : (
@@ -604,12 +899,10 @@ function SummaryTimeline({
 
                                 <div className="timeline-window__count">
                                     <p>
-                                        {formatNumber(
-                                            group
-                                                .events
-                                                .length
-                                        )}{" "}
-                                        events
+                                        {formatCount(
+                                            group.events.length,
+                                            "event"
+                                        )}
                                     </p>
 
                                     <span>
@@ -689,6 +982,8 @@ function RawTimeline({
 }) {
     const visibleEvents =
         events.slice(0, visibleCount);
+    const remainingEvents = Math.max(events.length - visibleEvents.length, 0);
+    const nextEventCount = Math.min(RAW_PAGE_SIZE, remainingEvents);
 
     return (
         <>
@@ -705,8 +1000,8 @@ function RawTimeline({
 
                         <p>
                             Showing raw events
-                            from this activity
-                            window only.
+                            from this 30-second
+                            bucket only.
                         </p>
                     </div>
 
@@ -759,10 +1054,10 @@ function RawTimeline({
                         visibleEvents.length
                     )}{" "}
                     of{" "}
-                    {formatNumber(
-                        events.length
-                    )}{" "}
-                    raw events
+                    {formatCount(
+                        events.length,
+                        "raw event"
+                    )}
                 </p>
 
                 {events.length >
@@ -774,7 +1069,9 @@ function RawTimeline({
                         }
                         className="timeline-raw__load-button"
                     >
-                        Load more
+                        Load {formatNumber(nextEventCount)} more raw events ·{" "}
+                        {formatNumber(visibleEvents.length)} of{" "}
+                        {formatNumber(events.length)} shown
                     </button>
                 )}
             </footer>
@@ -799,7 +1096,7 @@ function TimelineWindowInsights({
             <div className="timeline-insights__top">
                 <div className="timeline-insights__summary">
                     <p className="timeline-insights__kicker">
-                        WINDOW SUMMARY
+                        BUCKET SUMMARY
                     </p>
 
                     <h3>
@@ -839,14 +1136,14 @@ function TimelineWindowInsights({
                 />
 
                 <InsightMetric
-                    label="ENDPOINTS"
+                    label="ADDRESSES"
                     value={formatNumber(
                         insights.endpointCount
                     )}
                 />
 
                 <InsightMetric
-                    label="PAIRS"
+                    label="IP PAIRS"
                     value={formatNumber(
                         insights
                             .pairs
@@ -891,10 +1188,10 @@ function TimelineWindowInsights({
                                         </span>
 
                                         <span>
-                                            {formatNumber(
-                                                protocol.count
-                                            )}{" "}
-                                            events
+                                            {formatCount(
+                                                protocol.count,
+                                                "event"
+                                            )}
                                         </span>
                                     </div>
 
@@ -944,17 +1241,18 @@ function TimelineWindowInsights({
                                                 {
                                                     pair.endpointA
                                                 }{" "}
-                                                ↔{" "}
+                                                {pair.arrow}{" "}
                                                 {
                                                     pair.endpointB
                                                 }
                                             </p>
 
                                             <span>
-                                                {formatNumber(
-                                                    pair.count
+                                                {formatCount(
+                                                    pair.count,
+                                                    "event"
                                                 )}{" "}
-                                                events ·{" "}
+                                                ·{" "}
                                                 {pair.protocols.join(
                                                     ", "
                                                 )}
@@ -1276,6 +1574,8 @@ function buildWindowInsights(
             endpointA: string;
             endpointB: string;
             count: number;
+            forwardCount: number;
+            reverseCount: number;
             protocols: Set<string>;
         }
     >();
@@ -1306,19 +1606,38 @@ function buildWindowInsights(
             pairMap.get(key) ?? {
                 key,
 
-                endpointA:
-                    sortedEndpoints[0],
+                // Keep the first observed direction for display. The
+                // canonical key still groups both directions together.
+                endpointA: source,
 
-                endpointB:
-                    sortedEndpoints[1],
+                endpointB: destination,
 
                 count: 0,
+
+                forwardCount: 0,
+
+                reverseCount: 0,
 
                 protocols:
                     new Set<string>(),
             };
 
         current.count += 1;
+
+        if (
+            source === current.endpointA &&
+            destination === current.endpointB
+        ) {
+            current.forwardCount += 1;
+        } else if (
+            source === current.endpointB &&
+            destination === current.endpointA
+        ) {
+            current.reverseCount += 1;
+        } else {
+            // Same-address traffic cannot be disambiguated at IP-pair level.
+            current.forwardCount += 1;
+        }
 
         current.protocols.add(
             event.protocol ||
@@ -1341,6 +1660,12 @@ function buildWindowInsights(
         )
         .map((pair) => ({
             ...pair,
+
+            arrow:
+                pair.endpointA === pair.endpointB ||
+                pair.reverseCount > 0
+                    ? "↔"
+                    : "→",
 
             protocols: [
                 ...pair.protocols,
@@ -1373,22 +1698,35 @@ function buildWindowInsights(
 
     const headline =
         dominantProtocol
-            ? `${dominantProtocol.name} dominated this activity window.`
-            : "Activity was observed in this window.";
+            ? dominantProtocol.name === "CMP over HTTP"
+                ? `${formatCount(
+                      dominantProtocol.count,
+                      "event"
+                  )} in this bucket belonged to a flow classified as CMP over HTTP.`
+                : dominantProtocol.count === events.length
+                  ? `All ${formatNumber(events.length)} events in this bucket were classified as ${dominantProtocol.name}.`
+                  : `${dominantProtocol.name} accounted for ${formatNumber(
+                        dominantProtocol.count
+                    )} of ${formatNumber(events.length)} events in this bucket.`
+            : "Activity was observed in this bucket.";
 
     const description = [
-        `${formatNumber(
-            events.length
-        )} events involved ${formatNumber(
-            endpoints.size
-        )} endpoints across ${formatNumber(
-            pairs.length
-        )} communication pairs.`,
+        `${formatCount(
+            events.length,
+            "event"
+        )} involved ${formatCount(
+            endpoints.size,
+            "address entity",
+            "address entities"
+        )} across ${formatCount(
+            pairs.length,
+            "IP pair"
+        )}.`,
 
         dominantPair
-            ? `The busiest pair was ${dominantPair.endpointA} ↔ ${dominantPair.endpointB}, responsible for ${formatNumber(
+            ? `The busiest pair was ${dominantPair.endpointA} ${dominantPair.arrow} ${dominantPair.endpointB}, responsible for ${formatNumber(
                   dominantPair.count
-              )} events.`
+              )} ${dominantPair.count === 1 ? "event" : "events"}.`
             : "",
     ]
         .filter(Boolean)

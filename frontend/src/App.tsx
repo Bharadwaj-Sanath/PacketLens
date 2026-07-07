@@ -23,6 +23,9 @@ const Conversations = lazy(
 const Timeline = lazy(
     () => import("./pages/TimelinePage")
 );
+const Replay = lazy(
+    () => import("./pages/ReplayPage")
+);
 const Story = lazy(
     () => import("./pages/StoryPage")
 );
@@ -81,6 +84,10 @@ export default function App() {
                     <Route
                         path="/timeline"
                         element={<Timeline />}
+                    />
+                    <Route
+                        path="/replay"
+                        element={<Replay />}
                     />
                     <Route
                         path="/story"

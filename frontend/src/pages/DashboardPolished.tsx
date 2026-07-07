@@ -1,29 +1,35 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { ArrowRight, FileUp } from "lucide-react";
+import { ArrowRight, FileUp, X } from "lucide-react";
 
 import UploadZone from "../components/upload/UploadZone";
 import { useAnalysis } from "../hooks/useAnalysis";
 import { useCaptureData } from "../hooks/useCaptureData";
-import { uploadPCAP } from "../services/packetlens";
+import { getApiErrorMessage, uploadPCAP } from "../services/packetlens";
 import type {
     Conversation,
     UploadResponse,
 } from "../types/analysis";
 import {
+    formatConversationPair,
     getConversationStatus,
+    getMostActiveDevices,
     groupTimelineEvents,
 } from "../utils/captureInsights";
 import { buildDashboardAssessment } from "../utils/dashboardInsights";
 import {
     formatBytes,
+    formatCount,
     formatDuration,
     formatNumber,
+    formatPercentage,
 } from "../utils/format";
 
 export default function DashboardPolished() {
     const { data, notice, setData } = useAnalysis();
+    const queryClient = useQueryClient();
     const {
         devices: devicesQuery,
         conversations: conversationsQuery,
@@ -48,22 +54,37 @@ export default function DashboardPolished() {
 
         const slowUploadTimer = window.setTimeout(() => {
             setSlowUploadNotice(
-                "The free demo API may be waking up. The first analysis after an idle period can take about a minute."
+                "PacketLens is still working. The hosted API may be waking up, or a larger capture may still be parsing."
             );
         }, 4000);
 
         try {
             const response = await uploadPCAP(file);
             setData(response);
-        } catch {
-            setError(
-                "Upload failed. Check that the backend is running and the file is a valid PCAP."
-            );
+        } catch (uploadError) {
+            setError(getApiErrorMessage(uploadError));
         } finally {
             window.clearTimeout(slowUploadTimer);
             setSlowUploadNotice(null);
             setLoading(false);
         }
+    }
+
+    async function handleClearAnalysis() {
+        const captureId = data?.capture_id;
+
+        if (captureId) {
+            await queryClient.cancelQueries({
+                queryKey: ["capture", captureId],
+            });
+            queryClient.removeQueries({
+                queryKey: ["capture", captureId],
+            });
+        }
+
+        setError(null);
+        setSlowUploadNotice(null);
+        setData(null);
     }
 
     async function handleSampleCapture() {
@@ -72,7 +93,7 @@ export default function DashboardPolished() {
 
         try {
             const response = await fetch(
-                "/test_upload_response.json"
+                "/demo_capture_response.json"
             );
 
             if (!response.ok) {
@@ -151,7 +172,7 @@ export default function DashboardPolished() {
                                 <StepRow
                                     number={2}
                                     title="Prioritizes what matters"
-                                    detail="Important devices, connections, and anomalies"
+                                    detail="Important address entities, flows, and review observations"
                                 />
 
                                 <StepRow
@@ -190,8 +211,7 @@ export default function DashboardPolished() {
                         </div>
 
                         <p className="empty-dashboard__privacy">
-                            Processed locally · No
-                            synthetic telemetry
+                            Processed by the configured API · Raw upload deleted after analysis
                         </p>
 
                         {(loading || error || notice || slowUploadNotice) && (
@@ -235,10 +255,7 @@ export default function DashboardPolished() {
                             </p>
 
                             <p className="empty-dashboard__sample-description">
-                                Use the sample capture to
-                                see a complete walkthrough
-                                before uploading your own
-                                traffic.
+                                Explore a safe synthetic capture with DNS, HTTP, ICMP, SIP/DTMF, TCP lifecycle events, and visual replay before uploading your own traffic.
                             </p>
                         </div>
                     </div>
@@ -253,7 +270,7 @@ export default function DashboardPolished() {
                     >
                         {loading
                             ? "Analyzing..."
-                            : "Analyze sample capture"}
+                            : "Explore demo capture"}
                     </button>
                 </section>
             </motion.div>
@@ -301,8 +318,7 @@ export default function DashboardPolished() {
         deviceList.reduce(
             (total, device) =>
                 total +
-                device.bytes_sent +
-                device.bytes_received,
+                device.bytes_observed,
             0
         );
 
@@ -314,20 +330,19 @@ export default function DashboardPolished() {
             a.total_bytes
     )[0];
 
-    const mainDevice = [
-        ...deviceList,
-    ].sort(
-        (a, b) =>
-            b.packets_sent +
-            b.packets_received -
-            (a.packets_sent +
-                a.packets_received)
-    )[0];
+    const topDevices = getMostActiveDevices(deviceList);
+    const mainDevice = topDevices[0];
+    const hasTopDeviceTie = topDevices.length > 1;
 
     const mainDeviceTraffic = mainDevice
-        ? ((mainDevice.bytes_sent +
-              mainDevice.bytes_received) /
+        ? (mainDevice.bytes_observed /
               Math.max(endpointActivityBytes, 1)) *
+          100
+        : 0;
+
+    const mainDeviceFrameShare = mainDevice
+        ? (mainDevice.packets_observed /
+              Math.max(data.capture_summary.total_packets, 1)) *
           100
         : 0;
 
@@ -338,16 +353,16 @@ export default function DashboardPolished() {
 
     /*
      * Only connections that actually receive
-     * the High volume badge are counted here.
+     * the High packet count badge are counted here.
      *
      * Review connections remain a separate state.
      */
-    const highVolumeConnections =
+    const highPacketCountConnections =
         conversationList.filter(
             (conversation) =>
                 getConversationStatus(
                     conversation
-                ) === "High volume"
+                ) === "High packet count"
         ).length;
 
     const timelineGroups =
@@ -380,10 +395,11 @@ export default function DashboardPolished() {
             : []),
     ];
 
-    const summaryHeadline =
-        buildSummaryHeadline(
-            dominantProtocol?.[0]
-        );
+    const summaryHeadline = buildSummaryHeadline(
+        dominantProtocol?.[0],
+        data.capture_summary.total_packets,
+        data.processing.unsupported_frames
+    );
 
     return (
         <motion.div
@@ -412,32 +428,31 @@ export default function DashboardPolished() {
                     </h1>
 
                     <p className="filled-overview__meta">
-                        {formatNumber(
-                            data.capture_summary
-                                .total_packets
-                        )}{" "}
-                        packets
+                        {formatNumber(data.capture_summary.total_packets)} analyzed
+                        of {formatCount(data.capture_summary.total_frames, "frame read", "frames read")}
 
                         <span>·</span>
 
-                        {formatNumber(
-                            data.capture_summary
-                                .unique_devices
-                        )}{" "}
-                        devices
+                        {formatCount(
+                            data.capture_summary.unique_endpoints,
+                            "observed endpoint"
+                        )}
 
                         <span>·</span>
 
-                        {formatNumber(
-                            conversationList.length
-                        )}{" "}
-                        conversations
+                        {formatCount(
+                            conversationList.length,
+                            "flow"
+                        )}
 
                         <span>·</span>
 
-                        {formatDuration(
-                            data.capture_summary
-                                .capture_duration
+                        {formatDuration(data.capture_summary.capture_duration)}
+
+                        <span>·</span>
+
+                        processed in {formatDuration(
+                            data.processing.total_ms / 1000
                         )}
                     </p>
                 </div>
@@ -479,6 +494,17 @@ export default function DashboardPolished() {
 
                         Replace capture
                     </button>
+
+                    <button
+                        type="button"
+                        onClick={() => void handleClearAnalysis()}
+                        disabled={loading}
+                        className="filled-overview__clear-button"
+                        aria-label="Clear current analysis"
+                        title="Clear current analysis"
+                    >
+                        <X size={16} strokeWidth={1.9} />
+                    </button>
                 </div>
             </section>
 
@@ -487,30 +513,28 @@ export default function DashboardPolished() {
                 aria-label="Capture metrics"
             >
                 <OverviewMetric
-                    label="PACKETS"
+                    label="FRAMES READ"
                     value={formatNumber(
-                        data.capture_summary
-                            .total_packets
+                        data.capture_summary.total_frames
                     )}
                 />
 
                 <OverviewMetric
-                    label="DEVICES"
+                    label="ANALYZED"
                     value={formatNumber(
-                        data.capture_summary
-                            .unique_devices
+                        data.capture_summary.total_packets
                     )}
                 />
 
                 <OverviewMetric
-                    label="CONVERSATIONS"
+                    label="ADDRESS ENTITIES"
                     value={formatNumber(
-                        conversationList.length
+                        data.capture_summary.unique_endpoints
                     )}
                 />
 
                 <OverviewMetric
-                    label="DOMINANT"
+                    label="PRIMARY CLASS"
                     value={
                         dominantProtocol?.[0] ??
                         "Unknown"
@@ -518,7 +542,7 @@ export default function DashboardPolished() {
                 />
 
                 <OverviewMetric
-                    label="TRAFFIC"
+                    label="CAPTURED TRAFFIC"
                     value={formatBytes(
                         totalBytes
                     )}
@@ -561,6 +585,9 @@ export default function DashboardPolished() {
                     mainDevice={
                         mainDevice?.ip_address
                     }
+                    hasTopDeviceTie={
+                        hasTopDeviceTie
+                    }
                     largestConversation={
                         largestConversation
                     }
@@ -569,47 +596,68 @@ export default function DashboardPolished() {
                     }
                 />
 
-                <HeuristicPanel
+                <ReviewPanel
                     assessment={assessment}
                 />
             </section>
 
             <section className="filled-overview__secondary-grid">
-                <OverviewPanel title="Priority findings">
+                <OverviewPanel title="Key observations">
                     <div className="overview-findings">
                         {mainDevice && (
                             <FindingRow
-                                title="Most active endpoint"
-                                detail={`${mainDevice.ip_address} · ${Math.round(
-                                    mainDeviceTraffic
-                                )}% of endpoint activity`}
+                                title={
+                                    hasTopDeviceTie
+                                        ? "Joint most active addresses"
+                                        : "Most active analyzed address"
+                                }
+                                detail={`${
+                                    hasTopDeviceTie
+                                        ? topDevices
+                                              .slice(0, 3)
+                                              .map((device) => device.ip_address)
+                                              .join(", ")
+                                        : mainDevice.ip_address
+                                } · appeared in ${formatPercentage(
+                                    mainDeviceFrameShare
+                                )} of analyzed frames`}
                                 tone="cyan"
                             />
                         )}
 
                         {largestConversation && (
                             <FindingRow
-                                title="Largest conversation"
-                                detail={`${formatBytes(
+                                title={
+                                    conversationList.length === 1
+                                        ? "Only observed flow"
+                                        : "Largest analyzed flow"
+                                }
+                                detail={`${formatConversationPair(
+                                    largestConversation
+                                )} · ${formatBytes(
                                     largestConversation.total_bytes
-                                )} between ${
-                                    largestConversation.source_ip
-                                } and ${
-                                    largestConversation.destination_ip
-                                }`}
+                                )}`}
                                 tone="purple"
                             />
                         )}
 
                         <FindingRow
-                            title="Unknown protocol"
+                            title="Analysis coverage"
                             detail={
                                 unknownPackets >
                                 0
-                                    ? `${formatNumber(
-                                          unknownPackets
-                                      )} packets need classification`
-                                    : "No unclassified packets were observed"
+                                    ? `${formatCount(
+                                          unknownPackets,
+                                          "packet"
+                                      )} need classification`
+                                    : data.processing.unsupported_frames > 0
+                                    ? `${formatCount(
+                                          data.processing.unsupported_frames,
+                                          "frame"
+                                      )} were not decoded`
+                                    : `Analysis records were produced for all ${formatNumber(
+                                          data.capture_summary.total_frames
+                                      )} frames`
                             }
                             tone={
                                 unknownPackets >
@@ -621,33 +669,31 @@ export default function DashboardPolished() {
                     </div>
                 </OverviewPanel>
 
-                <OverviewPanel title="Traffic composition">
+                <OverviewPanel title="Primary traffic classification">
                     <div className="overview-protocols">
-                        {trafficComposition.map(
-                            ([
-                                protocol,
-                                count,
-                            ]) => (
-                                <ProtocolLine
-                                    key={
-                                        protocol
-                                    }
-                                    protocol={
-                                        protocol
-                                    }
-                                    count={count}
-                                    percentage={
-                                        (count /
-                                            Math.max(
-                                                data
-                                                    .capture_summary
-                                                    .total_packets,
-                                                1
-                                            )) *
-                                        100
-                                    }
-                                />
+                        {trafficComposition.length > 0 ? (
+                            trafficComposition.map(
+                                ([protocol, count]) => (
+                                    <ProtocolLine
+                                        key={protocol}
+                                        protocol={protocol}
+                                        count={count}
+                                        percentage={
+                                            (count /
+                                                Math.max(
+                                                    data.capture_summary
+                                                        .total_packets,
+                                                    1
+                                                )) *
+                                            100
+                                        }
+                                    />
+                                )
                             )
+                        ) : (
+                            <p className="overview-summary__description">
+                                No currently supported network packets were decoded.
+                            </p>
                         )}
                     </div>
                 </OverviewPanel>
@@ -659,18 +705,24 @@ export default function DashboardPolished() {
             >
                 <div className="overview-investigation-grid">
                     <InvestigationCard
-                        label="DEVICES"
+                        label="ADDRESS ENTITIES"
                         headline={
                             mainDevice
                                 ? mainDevice.ip_address
-                                : "Review devices"
+                                : "Review endpoints"
                         }
                         detail={
                             mainDevice
-                                ? `Most active · ${Math.round(
+                                ? `${
+                                      hasTopDeviceTie
+                                          ? "Joint most active"
+                                          : "Most active"
+                                  } · ${formatPercentage(
+                                      mainDeviceFrameShare
+                                  )} of analyzed frames · ${formatPercentage(
                                       mainDeviceTraffic
-                                  )}% of endpoint activity`
-                                : "Open discovered devices →"
+                                  )} of endpoint-attributed bytes`
+                                : "Open address entities →"
                         }
                         to={
                             mainDevice
@@ -683,34 +735,36 @@ export default function DashboardPolished() {
                     />
 
                     <InvestigationCard
-                        label="CONNECTIONS"
-                        headline={`${formatNumber(
-                            highVolumeConnections
-                        )} marked high volume`}
+                        label="FLOWS"
+                        headline={`${formatCount(
+                            highPacketCountConnections,
+                            "flow"
+                        )} met the packet-count threshold`}
                         detail={
-                            highVolumeConnections > 0
-                                ? "Open highlighted connection →"
-                                : "No high-volume connections found"
+                            highPacketCountConnections > 0
+                                ? "Open highlighted flow →"
+                                : "No flow reached 1,000 packets"
                         }
                         to={
-                            highVolumeConnections > 0
-                                ? "/connections?status=High%20volume"
+                            highPacketCountConnections > 0
+                                ? "/connections?status=High%20packet%20count"
                                 : "/connections"
                         }
                     />
 
                     <InvestigationCard
                         label="TIMELINE"
-                        headline={`${formatNumber(
-                            timelineGroups.length
-                        )} activity windows`}
+                        headline={formatCount(
+                            timelineGroups.length,
+                            "30-second timeline bucket"
+                        )}
                         detail="Open timeline →"
                         to="/timeline"
                     />
 
                     <InvestigationCard
                         label="STORY"
-                        headline="Analyst summary ready"
+                        headline="Plain-English summary ready"
                         detail="Open story →"
                         to="/story"
                     />
@@ -825,11 +879,13 @@ function OverviewPanel({
 function SummaryPanel({
     headline,
     mainDevice,
+    hasTopDeviceTie,
     largestConversation,
     unknownPackets,
 }: {
     headline: string;
     mainDevice?: string;
+    hasTopDeviceTie: boolean;
     largestConversation?: Conversation;
     unknownPackets: number;
 }) {
@@ -857,17 +913,20 @@ function SummaryPanel({
             </h2>
 
             <p className="overview-summary__description">
-                {mainDevice ??
-                    "The leading endpoint"}{" "}
-                was the most active observed endpoint.
+                {mainDevice
+                    ? hasTopDeviceTie
+                        ? `${mainDevice} was among the most active analyzed addresses.`
+                        : `${mainDevice} was the most active analyzed address.`
+                    : "No address-level traffic was decoded by the current parser."}
 
                 {largestConversation &&
-                    " The largest observed conversation is available for review."}
+                    " The largest analyzed flow is available for review."}
 
                 {unknownPackets > 0 &&
-                    ` ${formatNumber(
-                        unknownPackets
-                    )} packets could not be classified.`}
+                    ` ${formatCount(
+                        unknownPackets,
+                        "packet"
+                    )} could not be classified.`}
             </p>
 
             <p className="overview-summary__next-label">
@@ -879,14 +938,14 @@ function SummaryPanel({
                     to="/devices"
                     className="overview-summary__button"
                 >
-                    Review top endpoint
+                    Review address entities
                 </Link>
 
                 <Link
                     to="/connections"
                     className="overview-summary__button"
                 >
-                    Inspect largest conversation
+                    Inspect largest flow
                 </Link>
 
                 <Link
@@ -895,93 +954,53 @@ function SummaryPanel({
                 >
                     {unknownPackets > 0
                         ? "Open unknown traffic"
-                        : "Open packet timeline"}
+                        : "Open activity timeline"}
                 </Link>
             </div>
         </motion.section>
     );
 }
 
-function HeuristicPanel({
+function ReviewPanel({
     assessment,
 }: {
     assessment: ReturnType<
         typeof buildDashboardAssessment
     >;
 }) {
-    const contributions =
-        assessment.riskContributions.slice(
-            0,
-            2
-        );
-
     return (
         <motion.section
-            initial={{
-                opacity: 0,
-                y: 4,
-            }}
-            animate={{
-                opacity: 1,
-                y: 0,
-            }}
-            transition={{
-                duration: 0.16,
-            }}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16 }}
             className="overview-risk"
         >
             <p className="overview-risk__kicker">
-                HEURISTIC ASSESSMENT
+                REVIEW OBSERVATIONS
             </p>
 
             <h2 className="overview-risk__verdict">
                 {assessment.verdict}
             </h2>
 
-            <div className="overview-risk__score-row">
-                <span className="overview-risk__score">
-                    {assessment.riskScore}
-                </span>
-
-                <span className="overview-risk__total">
-                    /100
-                </span>
-
-                <span
-                    className={`overview-risk__badge overview-risk__badge--${assessment.riskLabel.toLowerCase()}`}
-                >
-                    {assessment.riskLabel}
-                </span>
-            </div>
-
             <div className="overview-risk__divider" />
 
-            <p className="overview-risk__why">
-                Why this score
-            </p>
-
             <div className="overview-risk__reasons">
-                {contributions.map((item) => (
+                {assessment.observations.map((item) => (
                     <div
                         key={item.label}
                         className="overview-risk__reason"
                     >
-                        <span>
-                            {formatRiskLabel(
-                                item.label,
-                                item.detail
-                            )}
-                        </span>
-
-                        <strong>
-                            +{item.points}
-                        </strong>
+                        <div>
+                            <strong>{item.label}</strong>
+                            <p>{item.detail}</p>
+                        </div>
                     </div>
                 ))}
             </div>
 
             <p className="overview-risk__disclaimer">
-                Not a malware verdict
+                PacketLens describes observed evidence; it does not issue a malware verdict.
             </p>
         </motion.section>
     );
@@ -1034,7 +1053,13 @@ function ProtocolLine({
                 <span>{protocol}</span>
 
                 <span>
-                    {formatNumber(count)} packets
+                    {protocol === "CMP over HTTP"
+                        ? formatCount(
+                              count,
+                              "packet in classified flow",
+                              "packets in classified flow"
+                          )
+                        : formatCount(count, "packet")}
                 </span>
             </div>
 
@@ -1111,41 +1136,33 @@ function InvestigationCard({
    ================================================================ */
 
 function buildSummaryHeadline(
-    dominantProtocol?: string
+    dominantProtocol: string | undefined,
+    analyzedPackets: number,
+    unsupportedFrames: number
 ) {
+    if (analyzedPackets === 0 && unsupportedFrames > 0) {
+        return "PacketLens read the capture, but its frames use data the current parser does not decode yet.";
+    }
+
+    if (analyzedPackets === 0) {
+        return "No network packets were available for analysis.";
+    }
+
     const normalized =
-        dominantProtocol?.toUpperCase();
+        dominantProtocol?.toUpperCase() ?? "";
 
     if (
-        normalized === "HTTPS" ||
-        normalized === "TLS"
+        normalized.includes("HTTPS") ||
+        normalized.includes("TLS")
     ) {
-        return "Most observed packets were associated with HTTPS ports.";
+        return "Most analyzed packets were associated with TLS/HTTPS ports.";
     }
 
     if (dominantProtocol) {
-        return `Most observed packets carried the ${dominantProtocol} label.`;
+        return `${dominantProtocol} was the primary classification among analyzed packets.`;
     }
 
     return "The capture was organized into a readable investigation summary.";
-}
-
-function formatRiskLabel(
-    label: string,
-    detail: string
-) {
-    if (
-        label === "Labels needing review" &&
-        detail.includes("Unknown")
-    ) {
-        return "Unknown protocol traffic";
-    }
-
-    if (label === "Port variety") {
-        return "Broad destination-port spread";
-    }
-
-    return label;
 }
 
 function getProtocolColor(
@@ -1155,13 +1172,13 @@ function getProtocolColor(
         protocol.toUpperCase();
 
     if (
-        normalized === "HTTPS" ||
-        normalized === "TLS"
+        normalized.includes("HTTPS") ||
+        normalized.includes("TLS")
     ) {
         return "linear-gradient(90deg, #7c3aed, #9b5cff)";
     }
 
-    if (normalized === "DNS") {
+    if (normalized.includes("DNS")) {
         return "linear-gradient(90deg, #08b9d5, #22d3ee)";
     }
 

@@ -1,39 +1,29 @@
 # Screenshot guide
 
-Public screenshots must be captured from the built-in sample or
-`sample_pcaps/test.pcap`. Never use a real personal, university, employer, or
-client capture.
+Public screenshots must use the built-in synthetic demo or
+`sample_pcaps/packetlens-demo.pcap`. Never use a personal, university, employer,
+or client capture.
 
 ## Required screenshots
 
 | Filename | View | What it should prove |
 | --- | --- | --- |
-| `01-overview.png` | Overview | Capture metrics, protocol mix, processing state, and investigation shortcuts. |
-| `02-devices.png` | Devices | Ranked endpoints and selected-device details. |
-| `03-connections.png` | Connections | Conversation table, statuses, and expanded evidence. |
-| `04-timeline.png` | Timeline | Chronological activity, filters, and density display. |
-| `05-story.png` | Network Story | Evidence-based narrative events. |
-| `06-report.png` | Report | Printable report summary and findings. |
-| `07-upload-empty.png` | Empty Overview | PCAP upload interaction before analysis. |
-| `08-mobile-overview.png` | Mobile Overview | Responsive navigation and populated overview. |
+| `01-overview.png` | Overview | Demo metrics, protocol mix, review observations, and shortcuts. |
+| `02-endpoints.png` | Endpoints | Ranked address entities and selected-endpoint details. |
+| `03-flows.png` | Flows | Flow table, directionality, and expanded evidence. |
+| `04-timeline.png` | Timeline | Reconstructed events and evidence panel. |
+| `05-replay.png` | Replay | Recorded communication map and current-window activity. |
+| `06-story.png` | Network Story | Plain-English narrative and event evidence. |
+| `07-report.png` | Report | Printable report with unclipped metrics. |
+| `08-upload-empty.png` | Empty Overview | Upload and built-in demo entry points. |
+| `09-mobile-overview.png` | Mobile Overview | Responsive populated view and navigation. |
 
 ## Capture rules
 
-- Use the synthetic fixture only.
-- Use a clean browser profile with no personal bookmarks or extensions visible.
-- Hide the browser's downloads bar and developer tools.
-- Capture desktop images at approximately 1440 x 900.
-- Capture the mobile image at approximately 390 x 844.
-- Keep the app at 100% zoom.
-- Use PNG format.
-- Do not add decorative device mockups, fake alerts, or claims not shown by the
-  application.
-- Review every image for usernames, local file paths, hostnames, tokens, and
-  browser account indicators before committing.
-
-The committed screenshot set was captured from the deterministic synthetic
-fixture and reviewed for local paths, account indicators, and private network
-data.
-
-The final README includes the strongest four screenshots; the remaining images
-stay in this directory as supporting evidence.
+- Use a clean browser profile.
+- Desktop size: approximately 1440 x 900.
+- Mobile size: approximately 390 x 844.
+- Keep zoom at 100%.
+- Hide developer tools, bookmarks, download bars, and browser account UI.
+- Do not add fake alerts, decorative mockups, or unsupported claims.
+- Review every image for local paths, usernames, tokens, and private addresses.
